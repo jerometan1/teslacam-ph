@@ -4,7 +4,7 @@ View, manage and export your Tesla dashcam and Sentry footage, right in your bro
 
 **Use it:** https://jerometan1.github.io/teslacam-ph/
 
-Made by [Jerome Tan](https://github.com/jerometan1) · Built with [Claude](https://claude.ai) · **Version 1.1**
+Made by [Jerome Tan](https://github.com/jerometan1) · Built with [Claude](https://claude.ai) · **Version 1.2**
 
 ## Features
 
@@ -18,7 +18,13 @@ Made by [Jerome Tan](https://github.com/jerometan1) · Built with [Claude](https
 - **Manage the drive.** Storage overview, multi-select, Export, Move (copy, verify, then remove, e.g. to a NAS) and Delete. Exports keep Tesla's folder layout.
 - **Light and dark themes**, and it installs as an app.
 
-## What's new in 1.1
+## What's new in 1.2
+
+- **Export video as a grid of 4 cameras**, with your choice of camera for each corner (front, rear, repeaters or pillars).
+- **High quality grid export, up to 4K:** 3840 × 2160 when the cameras record 1920 × 1080, never enlarged past the footage.
+- **Link preview:** sharing the link in Viber, Messenger, WhatsApp and others now shows the title, a short description and a picture.
+
+## What was new in 1.1
 
 - **Export video** with an option to include the drive data bar (gear, speed, signals, steering, Autopilot, g-force, time and place).
 - Drive data now also read from **HEVC (H.265)** footage, and from drives that start while parked.
