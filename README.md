@@ -10,11 +10,11 @@ Made by [Jerome Tan](https://github.com/jerometan1) · Built with [Claude](https
 
 - **All cameras in sync.** Plays every camera together (4-camera and 6-camera cars). Tesla saves video in one-minute pieces; TeslaCam PH joins them so an event of any length plays as one continuous video.
 - **Sentry, Saved and Recent.** Browse by type, with Tesla's trigger reason, place name and a Location button that opens Google Maps.
-- **Drive data.** On firmware 2025.44.25 or newer: live speed, gear, steering, turn signals, brake, Autopilot state and GPS, plus a route map you can click to jump in the video.
+- **Drive data.** On firmware 2025.44.25 or newer: live speed, gear, steering, turn signals, brake, accelerator pedal, Autopilot state and GPS, plus a route map you can click to jump in the video. Coloured bands under the timeline show where the car was on FSD, Autopilot or driven manually, with each one's share of the drive.
 - **Hard braking and jolts.** Flags sudden stops and bumps on the timeline and in the list, with a Flagged filter and a scan of all drives.
 - **Night view.** Shadow-lifting tone curves (like Brilliance in iOS Photos) for dark garage and night clips.
 - **Snapshots.** Save the current frame, one camera or all of them, stamped with date, time, speed and location.
-- **Export video.** Save a clip of any camera, or a grid of four cameras with your choice of camera in each corner, in Standard or High quality (up to 4K; 3840 × 2160 when the cameras record 1920 × 1080) (10 s to 5 min). Optionally include the drive data in a Tesla-style bar underneath the picture: gear, speed, turn signals, steering, Autopilot, brake and g-force, plus time and location. Untick it for the plain footage.
+- **Export video.** Save a clip of any camera, or a grid of four (2 × 2) or six (3 on top, 3 below) cameras with your choice of camera in each place, in Standard or High quality (up to 4K; 3840 × 2160 when the cameras record 1920 × 1080) (10 s to 5 min). Optionally include the drive data in a Tesla-style bar underneath the picture: gear, speed, turn signals, steering, brake and accelerator pedals, Autopilot and g-force, plus time and location. Untick it for the plain footage.
 - **Manage the drive.** Storage overview, multi-select, Export, Move (copy, verify, then remove, e.g. to a NAS) and Delete. Exports keep Tesla's folder layout.
 - **Light and dark themes**, and it installs as an app.
 
