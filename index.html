@@ -83,6 +83,8 @@ body.has main{display:grid}body.has #empty{display:none}
 .rail{position:absolute;left:0;right:0;top:18px;height:8px;border-radius:4px;background:var(--chip);overflow:hidden}
 #fill{position:absolute;left:0;top:0;bottom:0;width:0;background:var(--fill)}
 .tick{position:absolute;top:15px;width:1px;height:14px;background:var(--line2);pointer-events:none}
+#trim{position:absolute;top:12px;height:20px;background:rgba(229,56,59,.16);border-left:3px solid var(--red);border-right:3px solid var(--red);border-radius:3px;pointer-events:none}
+.trimset{display:inline-flex;gap:6px}
 #mark{position:absolute;top:8px;width:4px;height:28px;margin-left:-2px;background:var(--red);border-radius:2px;display:none;pointer-events:none}
 #knob{position:absolute;top:13px;left:0;width:18px;height:18px;margin-left:-9px;border-radius:50%;background:var(--ink);box-shadow:0 0 0 3px var(--bg);pointer-events:none}
 .bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
@@ -167,7 +169,7 @@ body.sel .ev.on{border-left-color:transparent}
     <ul>
       <li>Reads RecentClips, SavedClips and SentryClips, with event location and trigger reason</li>
       <li>Handles 4-camera and 6-camera (pillar) cars. Tesla saves video in one-minute pieces; they're joined so each event plays as one continuous video, however long</li>
-      <li>Export video clips of any camera, or a grid of four or six cameras you choose, with an optional drive data bar: gear, speed, turn signals, steering, pedals, Autopilot and g-force</li>
+      <li>Export video clips of any camera, or a grid of four or six cameras you choose, trimmed to the exact start and end you set, with an optional drive data bar: gear, speed, turn signals, steering, pedals, Autopilot and g-force</li>
       <li>On iPhone or iPad, use Open folder (iPadOS 18.4 or newer) or Pick clip files</li>
     </ul>
     <p class="indep">TeslaCam PH v1.2 · Made by <a href="https://github.com/jerometan1" target="_blank" rel="noopener">Jerome Tan</a> · Built with <a href="https://claude.ai" target="_blank" rel="noopener">Claude</a><br>TeslaCam PH is an independent project and is not affiliated with Tesla, Inc.</p>
@@ -208,7 +210,7 @@ body.sel .ev.on{border-left-color:transparent}
   <section id="stage">
     <div id="info"></div>
     <div id="cams" class="focus"></div>
-    <div id="tl" role="slider" aria-label="Event timeline" tabindex="0"><div class="rail"><div id="fill"></div></div><div id="ticks"></div><div id="modes"></div><div id="mark" title="Event trigger"></div><div id="knob"></div></div>
+    <div id="tl" role="slider" aria-label="Event timeline" tabindex="0"><div class="rail"><div id="fill"></div></div><div id="ticks"></div><div id="modes"></div><div id="trim" hidden></div><div id="mark" title="Event trigger"></div><div id="knob"></div></div>
     <div class="bar">
       <button class="btn ic pri" id="bPlay" aria-label="Play"><svg width="18" height="18" viewBox="0 0 18 18"><path id="pIcon" fill="currentColor" d="M4 2l12 7-12 7z"/></svg></button>
       <button class="btn" id="bBack" title="Back 10 seconds">−10s</button>
@@ -224,6 +226,7 @@ body.sel .ev.on{border-left-color:transparent}
       <button class="btn" id="bFull">Full screen</button>
       <button class="btn" id="bSnap" hidden title="Save the current frame (S)">Snapshot</button>
       <button class="btn" id="bVid" hidden title="Export a video clip with the drive data">Export video…</button>
+      <span class="trimset" id="trimSet" hidden><button class="btn" id="bIn" title="Start the export here (I)">Set start</button><button class="btn" id="bOut" title="End the export here (O)">Set end</button><button class="btn" id="bClr" hidden title="Clear the start and end">Clear</button></span>
       <button class="btn" id="bMove" hidden title="Copy to another folder or NAS, check, then remove from the drive">Move to…</button>
       <button class="btn" id="bCopy" hidden>Copy to Mac…</button>
       <button class="btn del" id="bDel" hidden>Delete…</button>
@@ -245,7 +248,7 @@ body.sel .ev.on{border-left-color:transparent}
       <div id="moments" hidden><h4>Moments</h4><div id="mList"></div></div>
       <div id="mapWrap" hidden><div id="map"></div><div id="mapNote">Route from the car's GPS. Click the map to jump to that point.</div></div>
     </section>
-    <div class="keys">Space play/pause · ← → 5 s · , . frame step · ↑ ↓ previous/next event · B night view · S snapshot · click a camera to enlarge it, click again for the grid</div>
+    <div class="keys">Space play/pause · ← → 5 s · , . frame step · ↑ ↓ previous/next event · B night view · S snapshot · I O set export start and end · click a camera to enlarge it, click again for the grid</div>
   </section>
   <aside><div id="store" hidden></div><div class="stick"><div id="filters"></div>
     <div id="selBar" hidden><span id="selInfo">Nothing selected</span>
@@ -254,12 +257,13 @@ body.sel .ev.on{border-left-color:transparent}
     <div id="list"></div></aside>
 </main>
 <dialog id="vdlg"><h3>Export video</h3>
-  <div id="vForm"><p>Starts at the current moment and records as it plays, so a 30-second clip takes 30 seconds.</p>
+  <div id="vForm"><p>Records as it plays, so a 30-second clip takes 30 seconds. Starts at the current moment, or use Set start and Set end (keys I and O) to pick the exact part.</p>
     <div class="vrow"><label for="vCam">Camera</label><select class="btn" id="vCam"></select></div>
     <div id="vGrid" hidden><p class="vnote">Choose the camera for each place in the grid.</p>
       <div id="vSlots"></div>
       <div class="vrow"><label for="vQ">Quality</label><select class="btn" id="vQ"><option value="std" selected>Standard (1920 wide)</option><option value="hi">High (up to 4K)</option></select></div></div>
-    <div class="vrow"><label for="vLen">Length</label><select class="btn" id="vLen"><option value="10">10 seconds</option><option value="30" selected>30 seconds</option><option value="60">1 minute</option><option value="120">2 minutes</option><option value="300">5 minutes</option></select></div>
+    <p class="vnote" id="vTrim" hidden></p>
+    <div class="vrow" id="vLenRow"><label for="vLen">Length</label><select class="btn" id="vLen"><option value="10">10 seconds</option><option value="30" selected>30 seconds</option><option value="60">1 minute</option><option value="120">2 minutes</option><option value="300">5 minutes</option></select></div>
     <label class="vchk"><input type="checkbox" id="vBar" checked> Include drive data (gear, speed, signals, steering, pedals, Autopilot, g-force) in a bar below the video</label>
     <div class="row"><button class="btn" id="vNo">Cancel</button><button class="btn pri" id="vGo">Export</button></div></div>
   <div id="vProg" hidden><p id="vProgText">Recording…</p><div class="sbar"><i id="vProgBar" style="width:0;background:var(--red)"></i></div><p class="vnote">Keep this window visible while it records.</p>
@@ -657,7 +661,7 @@ function info(){
   const where=isFinite(lat)&&isFinite(lon)&&(lat||lon)?`<a href="https://www.google.com/maps?q=${lat},${lon}" target="_blank" rel="noopener">${esc(m.city||'Map')}</a>`:esc(m.city||'');
   const hasGps=isFinite(lat)&&isFinite(lon)&&(lat||lon),loc=$('#bLoc');loc.hidden=!hasGps;if(hasGps){loc.href=`https://www.google.com/maps?q=${lat},${lon}`;loc.title=m.city?'Open '+m.city+' in Google Maps':'Open in Google Maps'}
   if(typeof lastP!=='undefined')lastP=undefined;
-  $('#bSnap').hidden=!canSave();$('#bVid').hidden=!(canSave()&&window.MediaRecorder&&HTMLCanvasElement.prototype.captureStream);$('#bMove').hidden=$('#sMove').hidden=!canDel();$('#bDel').hidden=!canDel();$('#bCopy').hidden=!canExp();$('#bCopy').textContent=expLabel();$('#sCopy').textContent=expLabel();$('#sDel').hidden=!canDel();
+  $('#bSnap').hidden=!canSave();$('#bVid').hidden=!(canSave()&&window.MediaRecorder&&HTMLCanvasElement.prototype.captureStream);$('#trimSet').hidden=$('#bVid').hidden;$('#bMove').hidden=$('#sMove').hidden=!canDel();$('#bDel').hidden=!canDel();$('#bCopy').hidden=!canExp();$('#bCopy').textContent=expLabel();$('#sCopy').textContent=expLabel();$('#sDel').hidden=!canDel();
   $('#info').innerHTML=`<b>${esc(fmtD(ev.start))}, ${esc(fmtT(ev.start))}</b><span>${(()=>{const r=reasonLabel(m.reason);return r&&r.startsWith(ev.type)?esc(r):ev.type+(r?' · '+esc(r):'')})()}</span>${where?`<span>${where}</span>`:''}<span>Clip ${seg+1} of ${ev.segs.length}</span>`;
 }
 
@@ -684,7 +688,17 @@ function drawModes(){const el=$('#modes'),ms=$('#modeSum');if(!ev||!ev.total){el
   el.innerHTML=runs.filter(r=>r.b>r.a).map(r=>`<i class="md ${r.m}" style="left:${r.a/ev.total*100}%;width:${Math.max(0.15,(r.b-r.a)/ev.total*100)}%"></i>`).join('');
   const all=tot.fsd+tot.ap+tot.man;ms.hidden=all<1;
   if(all>=1)ms.innerHTML=Object.keys(MODE).filter(k=>tot[k]>0).map(k=>`<span><i class="md ${k}"></i>${MODE[k]} ${Math.round(tot[k]/all*100)}%</span>`).join('')}
-function drawTicks(){drawModes();
+// ---- Trim: a start and end for Export video, shown on the timeline ----
+const wallAt=g=>{const i=Math.max(0,ev.segs.findLastIndex(s=>s.o<=g));return new Date(ev.segs[i].t.getTime()+(g-ev.segs[i].o)*1000)};
+const trimRange=()=>ev&&ev.trim&&(ev.trim.a!=null||ev.trim.b!=null)?{a:ev.trim.a??0,b:ev.trim.b??ev.total}:null;
+function drawTrim(){const el=$('#trim'),r=trimRange();el.hidden=!r;$('#bClr').hidden=!r;if(!r)return;
+  el.style.left=r.a/ev.total*100+'%';el.style.width=Math.max(0.3,(r.b-r.a)/ev.total*100)+'%'}
+function setTrim(end){if(!ev)return;const g=cur(),t=ev.trim||(ev.trim={a:null,b:null});
+  if(end){t.b=g;if(t.a!=null&&t.a>g-0.5)t.a=null}else{t.a=g;if(t.b!=null&&t.b<g+0.5)t.b=null}
+  drawTrim();const r=trimRange();$('#status').textContent=`Export from ${fmtT(wallAt(r.a))} to ${fmtT(wallAt(r.b))} (${fmtDur(r.b-r.a)})`}
+$('#bIn').onclick=()=>setTrim(false);$('#bOut').onclick=()=>setTrim(true);
+$('#bClr').onclick=()=>{if(ev)ev.trim=null;drawTrim();$('#status').textContent='Start and end cleared'};
+function drawTicks(){drawModes();drawTrim();
   $('#ticks').innerHTML=ev.segs.slice(1).map(s=>`<div class="tick" style="left:${s.o/ev.total*100}%"></div>`).join('');
   $('#ticks').innerHTML+=(ev.flags||[]).map(f=>`<div class="flag ${f.k}" style="left:${fg(ev,f)/ev.total*100}%"></div>`).join('');
   const mk=$('#mark');mk.style.display=ev.mark!=null?'block':'none';if(ev.mark!=null)mk.style.left=ev.mark/ev.total*100+'%';
@@ -835,6 +849,8 @@ function openVideoExport(){if(!ev)return;pause();const cams=ev.cams.filter(c=>ev
   vCams=cams;
   $('#vCam').innerHTML=(cams.length>1?`<option value="grid4">Grid of 4 cameras</option>`:'')+(cams.length>4?`<option value="grid6">Grid of 6 cameras (3 on top, 3 below)</option>`:'')+cams.map(c=>`<option value="${c}"${c===mainCam?' selected':''}>${esc(camLabel(c))}</option>`).join('');
   const o5=$('#vLen').querySelector('option[value="300"]');if(o5)o5.hidden=!!NATIVE;if(NATIVE&&$('#vLen').value==='300')$('#vLen').value='120';
+  const r=trimRange(),lim=NATIVE?120:300;$('#vTrim').hidden=$('#vLenRow').hidden=false;$('#vTrim').hidden=!r;$('#vLenRow').hidden=!!r;
+  if(r)$('#vTrim').textContent=`Exports from ${fmtT(wallAt(r.a))} to ${fmtT(wallAt(r.b))} (${fmtDur(r.b-r.a)}), the start and end you set.`+(r.b-r.a>lim?` That's longer than ${lim/60} minutes, so only the first ${lim/60} minutes are saved.`:'');
   vSlots();$('#vForm').hidden=false;$('#vProg').hidden=true;$('#vdlg').showModal()}
 // grid places: front and rear on top with repeaters below (4), or pillar-front-pillar over repeater-rear-repeater (6)
 const GRID={grid4:{cols:2,want:['front','back','left_repeater','right_repeater'],lab:['Top left','Top right','Bottom left','Bottom right']},
@@ -851,6 +867,8 @@ async function startVideoExport(){
   if(grid&&!slots.some(Boolean)){$('#status').textContent='Pick at least one camera for the grid';try{$('#vdlg').close()}catch{}return}
   const cam=grid?slots.find(Boolean):sel;
   if(grid)layout='grid';else{layout='focus';mainCam=cam}arrange();$('#vForm').hidden=true;$('#vProg').hidden=false;
+  const tr=trimRange(),lim=NATIVE?120:300;
+  if(tr){seek(tr.a);await new Promise(r=>{const t0=performance.now(),w=()=>{const m=tiles[master()].v;if((m.readyState>=2&&Math.abs(cur()-tr.a)<0.4)||performance.now()-t0>4000)r();else setTimeout(w,50)};w()})}
   await Promise.all(slots.filter(Boolean).map(c=>{const v=tiles[c].v;return v.readyState>=2?0:new Promise(r=>{v.addEventListener('loadeddata',r,{once:true});setTimeout(r,3000)})}));
   const v=tiles[cam].v,vw=v.videoWidth||1280,vh=v.videoHeight||960,hi=grid&&$('#vQ').value==='hi';
   // High: each place at the cameras' own size, up to 3840 wide in total; never enlarged past the footage
@@ -864,7 +882,7 @@ async function startVideoExport(){
   const types=['video/mp4;codecs=avc1.640028','video/mp4;codecs=avc1','video/mp4','video/webm;codecs=vp9','video/webm'],type=types.find(t=>MediaRecorder.isTypeSupported(t))||'';
   const rec=new MediaRecorder(cv.captureStream(30),{mimeType:type||undefined,videoBitsPerSecond:Math.round(W*(H+B)*30*0.08)}),chunks=[];
   rec.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push(e.data)};
-  const g0=cur(),gEnd=Math.min(ev.total,g0+len),s0=ev.segs[seg],when0=new Date(s0.t.getTime()+(tiles[master()].v.currentTime||0)*1000),meta=ev.meta||{},job={stop:false};vjob=job;rec.onerror=()=>{job.stop=true;job.err=true};
+  const g0=cur(),gEnd=tr?Math.min(tr.b,g0+lim):Math.min(ev.total,g0+len),s0=ev.segs[seg],when0=new Date(s0.t.getTime()+(tiles[master()].v.currentTime||0)*1000),meta=ev.meta||{},job={stop:false};vjob=job;rec.onerror=()=>{job.stop=true;job.err=true};
   const night=+$('#bright').value||0,useFilter=night&&('filter' in x);
   rec.start(500);play();
   await new Promise(done=>{const step=()=>{if(job.stop||!playing||cur()>=gEnd-0.02){done();return}
@@ -913,7 +931,7 @@ function nav(d){const vis=events.filter(matchF),i=vis.indexOf(ev),n=vis[i+d];if(
 addEventListener('keydown',e=>{
   if(!ev||e.target.matches('select,input')||e.metaKey||e.ctrlKey)return;const k=e.key;
   if(k===' '&&e.target.tagName==='BUTTON')return;
-  const act={' ':()=>playing?pause():play(),k:()=>playing?pause():play(),ArrowRight:()=>seek(cur()+5),ArrowLeft:()=>seek(cur()-5),',':()=>step(-1/30),'.':()=>step(1/30),ArrowUp:()=>nav(-1),ArrowDown:()=>nav(1),s:()=>snapshot(),b:()=>setBright((+$('#bright').value+1)%4)}[k];
+  const act={' ':()=>playing?pause():play(),k:()=>playing?pause():play(),ArrowRight:()=>seek(cur()+5),ArrowLeft:()=>seek(cur()-5),',':()=>step(-1/30),'.':()=>step(1/30),ArrowUp:()=>nav(-1),ArrowDown:()=>nav(1),s:()=>snapshot(),i:()=>setTrim(false),o:()=>setTrim(true),b:()=>setBright((+$('#bright').value+1)%4)}[k];
   if(act){e.preventDefault();act()}
 });
 
