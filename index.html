@@ -249,6 +249,8 @@ body.sel .ev.on{border-left-color:transparent}
 <input type="file" id="fFiles" multiple accept=".mp4,video/mp4,.json,.png" hidden>
 <script>
 {
+// Free CARTO basemap key (carto.com/basemaps/apikey). Empty = OpenStreetMap on the website, route only in the Mac app.
+const CARTO_KEY='';
 const CAMS=['left_pillar','front','right_pillar','left_repeater','back','right_repeater'];
 const ORDER4=['front','back','left_repeater','right_repeater'];
 const LABEL={front:'Front',back:'Rear',left_repeater:'Left repeater',right_repeater:'Right repeater',left_pillar:'Left pillar',right_pillar:'Right pillar'};
@@ -377,12 +379,19 @@ async function drawRouteNow(e){
   e.route=pts;if(e!==ev)return;$('#mapWrap').hidden=pts.length<2;if(pts.length<2)return;
   const L=await needLeaflet();if(e!==ev)return;if(!L){$('#mapWrap').hidden=true;return}
   if(!map){map=L.map('map');
-    // CARTO street map (no key needed). OpenStreetMap's own servers block apps, so no fallback to them;
-    // a square that fails to load is simply retried, and the note only appears if nothing loads at all.
+    // Map pictures: CARTO when a key is set (works everywhere, incl. the Mac app); otherwise OpenStreetMap,
+    // which serves real websites (like the GitHub Pages site) but refuses apps that load from a file.
     let tl=null,loaded=0,failed=0;
-    const useTiles=()=>{if(tl)tl.remove();loaded=0;failed=0;const lt=document.documentElement.dataset.look==='light',me=L.tileLayer(`https://{s}.basemaps.cartocdn.com/${lt?'light_all':'dark_all'}/{z}/{x}/{y}{r}.png`,{subdomains:'abcd',maxZoom:20,attribution:'&copy; OpenStreetMap contributors &copy; CARTO'});tl=me;$('#map').classList.remove('inv');
+    const onSite=TOP&&/^https?:$/.test(location.protocol)&&!NATIVE;
+    const src=()=>{const lt=document.documentElement.dataset.look==='light';
+      if(CARTO_KEY)return{u:`https://basemaps.cartocdn.com/rastertiles/${lt?'light_all':'dark_all'}/{z}/{x}/{y}{r}.png?key=${encodeURIComponent(CARTO_KEY)}`,o:{maxZoom:20,attribution:'&copy; OpenStreetMap contributors &copy; CARTO'},inv:false};
+      if(onSite)return{u:'https://tile.openstreetmap.org/{z}/{x}/{y}.png',o:{maxZoom:19,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'},inv:!lt};
+      return null};
+    const useTiles=()=>{if(tl){tl.remove();tl=null}loaded=0;failed=0;const t=src();
+      if(!t){$('#map').classList.remove('inv');$('#mapNote').textContent='Route from the car\'s GPS. Click the map to jump to that point. (Street map needs a map key in this version.)';return}
+      const me=L.tileLayer(t.u,t.o);tl=me;$('#map').classList.toggle('inv',t.inv);
       me.on('tileload',()=>{loaded++;$('#mapNote').textContent='Route from the car\'s GPS. Click the map to jump to that point.'})
-        .on('tileerror',ev2=>{if(tl!==me)return;failed++;const t=ev2.tile;if(t&&!t.dataset.retried){t.dataset.retried='1';setTimeout(()=>{t.src=t.src.split('?')[0]+'?retry=1'},1500)}
+        .on('tileerror',ev2=>{if(tl!==me)return;failed++;const im=ev2.tile;if(im&&!im.dataset.retried){im.dataset.retried='1';setTimeout(()=>{im.src=im.src.replace(/([?&])retry=1(&|$)/,'$1')+(im.src.includes('?')?'&':'?')+'retry=1'},1500)}
           if(!loaded&&failed>=8)$('#mapNote').textContent="The street map can't load here, so the route is shown on its own. Click it to jump to that point."}).addTo(map)};
     useTiles();retile=()=>useTiles();
     map.on('click',x=>{const r=ev&&ev.route;if(!r||!r.length)return;let b=null,bd=1e9;for(const p of r){const d=(p[0]-x.latlng.lat)**2+(p[1]-x.latlng.lng)**2;if(d<bd){bd=d;b=p}}if(b)seek(b[2])})}
