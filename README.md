@@ -14,7 +14,7 @@ Made by [Jerome Tan](https://github.com/jerometan1) · Built with [Claude](https
 - **Hard braking and jolts.** Flags sudden stops and bumps on the timeline and in the list, with a Flagged filter and a scan of all drives.
 - **Night view.** Shadow-lifting tone curves (like Brilliance in iOS Photos) for dark garage and night clips.
 - **Snapshots.** Save the current frame, one camera or all of them, stamped with date, time, speed and location.
-- **Export video.** Save a clip of any camera, or a grid of four cameras with your choice of camera in each corner (10 s to 5 min). Optionally include the drive data in a Tesla-style bar underneath the picture: gear, speed, turn signals, steering, Autopilot, brake and g-force, plus time and location. Untick it for the plain footage.
+- **Export video.** Save a clip of any camera, or a grid of four cameras with your choice of camera in each corner, in Standard or High quality (up to 4K; 3840 × 2160 when the cameras record 1920 × 1080) (10 s to 5 min). Optionally include the drive data in a Tesla-style bar underneath the picture: gear, speed, turn signals, steering, Autopilot, brake and g-force, plus time and location. Untick it for the plain footage.
 - **Manage the drive.** Storage overview, multi-select, Export, Move (copy, verify, then remove, e.g. to a NAS) and Delete. Exports keep Tesla's folder layout.
 - **Light and dark themes**, and it installs as an app.
 

@@ -254,7 +254,8 @@ body.sel .ev.on{border-left-color:transparent}
       <div class="vrow"><label for="vG0">Top left</label><select class="btn" id="vG0"></select></div>
       <div class="vrow"><label for="vG1">Top right</label><select class="btn" id="vG1"></select></div>
       <div class="vrow"><label for="vG2">Bottom left</label><select class="btn" id="vG2"></select></div>
-      <div class="vrow"><label for="vG3">Bottom right</label><select class="btn" id="vG3"></select></div></div>
+      <div class="vrow"><label for="vG3">Bottom right</label><select class="btn" id="vG3"></select></div>
+      <div class="vrow"><label for="vQ">Quality</label><select class="btn" id="vQ"><option value="std" selected>Standard (1920 wide)</option><option value="hi">High (up to 4K)</option></select></div></div>
     <div class="vrow"><label for="vLen">Length</label><select class="btn" id="vLen"><option value="10">10 seconds</option><option value="30" selected>30 seconds</option><option value="60">1 minute</option><option value="120">2 minutes</option><option value="300">5 minutes</option></select></div>
     <label class="vchk"><input type="checkbox" id="vBar" checked> Include drive data (gear, speed, signals, steering, Autopilot, g-force) in a bar below the video</label>
     <div class="row"><button class="btn" id="vNo">Cancel</button><button class="btn pri" id="vGo">Export</button></div></div>
@@ -825,13 +826,19 @@ async function startVideoExport(){
   const cam=grid?slots.find(Boolean):sel;
   if(grid)layout='grid';else{layout='focus';mainCam=cam}arrange();$('#vForm').hidden=true;$('#vProg').hidden=false;
   await Promise.all(slots.filter(Boolean).map(c=>{const v=tiles[c].v;return v.readyState>=2?0:new Promise(r=>{v.addEventListener('loadeddata',r,{once:true});setTimeout(r,3000)})}));
-  const v=tiles[cam].v,vw=v.videoWidth||1280,vh=v.videoHeight||960;
-  const TW=grid?Math.min(960,vw)&~1:Math.min(1920,vw)&~1,TH=Math.round(TW*vh/vw)&~1,W=grid?TW*2:TW,H=grid?TH*2:TH,B=withBar?(Math.round(W*0.075)&~1):0;
+  const v=tiles[cam].v,vw=v.videoWidth||1280,vh=v.videoHeight||960,hi=grid&&$('#vQ').value==='hi';
+  // High: each corner at the cameras' own size, up to 3840 wide in total; never enlarged past the footage
+  const natW=Math.max(...slots.filter(Boolean).map(c=>tiles[c].v.videoWidth||vw));
+  // size: keep the whole frame within what video encoders accept (4096 × 2304 worth of pixels)
+  const n=grid?2:1,fit=w=>{const tw=w&~1,th=Math.round(tw*vh/vw)&~1,W=tw*n,H=th*n,B=withBar?(Math.round(W*0.075)&~1):0;return{TW:tw,TH:th,W,H,B}};
+  let sz=fit(grid?(hi?Math.min(1920,natW):Math.min(960,vw)):Math.min(1920,vw));
+  for(let i=0;i<20&&sz.W*(sz.H+sz.B)>4096*2304;i++)sz=fit(Math.floor(sz.TW*0.97));
+  const {TW,TH,W,H,B}=sz;
   const cv=document.createElement('canvas');cv.width=W;cv.height=H+B;const x=cv.getContext('2d');x.fillStyle='#000';x.fillRect(0,0,W,H+B);
   const types=['video/mp4;codecs=avc1.640028','video/mp4;codecs=avc1','video/mp4','video/webm;codecs=vp9','video/webm'],type=types.find(t=>MediaRecorder.isTypeSupported(t))||'';
   const rec=new MediaRecorder(cv.captureStream(30),{mimeType:type||undefined,videoBitsPerSecond:Math.round(W*(H+B)*30*0.08)}),chunks=[];
   rec.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push(e.data)};
-  const g0=cur(),gEnd=Math.min(ev.total,g0+len),s0=ev.segs[seg],when0=new Date(s0.t.getTime()+(tiles[master()].v.currentTime||0)*1000),meta=ev.meta||{},job={stop:false};vjob=job;
+  const g0=cur(),gEnd=Math.min(ev.total,g0+len),s0=ev.segs[seg],when0=new Date(s0.t.getTime()+(tiles[master()].v.currentTime||0)*1000),meta=ev.meta||{},job={stop:false};vjob=job;rec.onerror=()=>{job.stop=true;job.err=true};
   const night=+$('#bright').value||0,useFilter=night&&('filter' in x);
   rec.start(500);play();
   await new Promise(done=>{const step=()=>{if(job.stop||!playing||cur()>=gEnd-0.02){done();return}
@@ -851,7 +858,7 @@ async function startVideoExport(){
   pause();await new Promise(r=>{rec.onstop=r;rec.stop()});vjob=null;
   const ext=(rec.mimeType||type).includes('mp4')?'mp4':'webm',blob=new Blob(chunks,{type:rec.mimeType||type||'video/webm'});
   $('#vProgText').textContent=`Saving ${fmtSize(blob.size)}…`;try{$('#vdlg').close()}catch{}
-  if(!blob.size){$('#status').textContent="Couldn't record the video";return}
+  if(!blob.size||job.err){$('#status').textContent=hi?"Couldn't record at High quality on this device. Try Standard.":"Couldn't record the video";return}
   const name=`TeslaCam_${stamp(when0)}_${grid?'grid':cam}.${ext}`;if(await saveFile(name,blob))$('#status').textContent=`Video saved: ${name}`}
 $('#bVid').onclick=openVideoExport;
 $('#vNo').onclick=()=>{try{$('#vdlg').close()}catch{}};
