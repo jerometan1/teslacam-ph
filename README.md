@@ -73,7 +73,8 @@ The website is served by GitHub Pages straight from this repo; there is no build
 
 ## Credits
 
-- Built by [Jerome Tan](https://github.com/jerometan1) with the help of [Claude](https://claude.ai), an AI assistant by Anthropic.
+- Created and maintained by [Jerome Tan](https://github.com/jerometan1) (Manila, Philippines).
+- Built with [Claude](https://claude.ai), an AI assistant by Anthropic.
 - Maps: [Leaflet](https://leafletjs.com), © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, © [CARTO](https://carto.com/attributions).
 - Drive-data format: Tesla's published [dashcam tools](https://github.com/teslamotors/dashcam).
 
