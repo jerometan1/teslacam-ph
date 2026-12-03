@@ -274,7 +274,7 @@ body.sel .ev.on{border-left-color:transparent}
 <input type="file" id="fFiles" multiple accept=".mp4,video/mp4,.json,.png" hidden>
 <script>
 {
-// Free CARTO basemap key (carto.com/basemaps/apikey). Empty = OpenStreetMap on the website, route only in the Mac app.
+// Free CARTO basemap key (carto.com/basemaps/apikey). Empty = OpenStreetMap (the Mac app identifies itself to OpenStreetMap by its own name).
 const CARTO_KEY='';
 const CAMS=['left_pillar','front','right_pillar','left_repeater','back','right_repeater'];
 const ORDER4=['front','back','left_repeater','right_repeater'];
@@ -404,10 +404,10 @@ async function drawRouteNow(e){
   e.route=pts;if(e!==ev)return;$('#mapWrap').hidden=pts.length<2;if(pts.length<2)return;
   const L=await needLeaflet();if(e!==ev)return;if(!L){$('#mapWrap').hidden=true;return}
   if(!map){map=L.map('map');
-    // Map pictures: CARTO when a key is set (works everywhere, incl. the Mac app); otherwise OpenStreetMap,
-    // which serves real websites (like the GitHub Pages site) but refuses apps that load from a file.
+    // Map pictures: CARTO when a key is set; otherwise OpenStreetMap, which serves real websites (like the GitHub Pages site)
+    // and apps that name themselves (the Mac app sends its own User-Agent), but refuses unnamed pages loaded from a file.
     let tl=null,loaded=0,failed=0;
-    const onSite=TOP&&/^https?:$/.test(location.protocol)&&!NATIVE;
+    const onSite=(TOP&&/^https?:$/.test(location.protocol))||!!NATIVE;
     const src=()=>{const lt=document.documentElement.dataset.look==='light';
       if(CARTO_KEY)return{u:`https://basemaps.cartocdn.com/rastertiles/${lt?'light_all':'dark_all'}/{z}/{x}/{y}{r}.png?key=${encodeURIComponent(CARTO_KEY)}`,o:{maxZoom:20,attribution:'&copy; OpenStreetMap contributors &copy; CARTO'},inv:false};
       if(onSite)return{u:'https://tile.openstreetmap.org/{z}/{x}/{y}.png',o:{maxZoom:19,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'},inv:!lt};
@@ -856,7 +856,7 @@ async function buildMap(TW,TH,g0,g1){
   const c0=merc((la0+la1)/2,(lo0+lo1)/2,z),ox=c0[0]-TW/2,oy=c0[1]-TH/2,P=(la,lo)=>{const m=merc(la,lo,z);return[m[0]-ox,m[1]-oy]};
   const cv=document.createElement('canvas');cv.width=TW;cv.height=TH;const x=cv.getContext('2d'),dark=document.documentElement.dataset.look!=='light';
   x.fillStyle=dark?'#1b1e22':'#e9ebee';x.fillRect(0,0,TW,TH);
-  const onSite=TOP&&/^https?:$/.test(location.protocol)&&!NATIVE;
+  const onSite=(TOP&&/^https?:$/.test(location.protocol))||!!NATIVE;
   const tpl=CARTO_KEY?`https://basemaps.cartocdn.com/rastertiles/${dark?'dark_all':'light_all'}/{z}/{x}/{y}.png?key=${encodeURIComponent(CARTO_KEY)}`:(onSite?'https://tile.openstreetmap.org/{z}/{x}/{y}.png':null);
   const attr=tpl?(CARTO_KEY?'© OpenStreetMap contributors © CARTO':'© OpenStreetMap contributors'):'';let loaded=0;
   if(tpl){const tx0=Math.floor(ox/256),ty0=Math.floor(oy/256),tx1=Math.floor((ox+TW)/256),ty1=Math.floor((oy+TH)/256),n=2**z,jobs=[];
@@ -897,7 +897,7 @@ const GRID={grid4:{cols:2,want:['front','back','left_repeater','right_repeater']
 let vCams=[];
 function vSlots(){const g=GRID[$('#vCam').value];$('#vGrid').hidden=!g;if(!g)return;
   const want=g.want.map(c=>vCams.includes(c)?c:null),rest=vCams.filter(c=>!want.includes(c));for(let i=0;i<want.length;i++)if(!want[i]&&rest.length)want[i]=rest.shift();
-  const mapOpt=!NATIVE&&ev&&ev.telAny?`<option value="map">Map: route and car position</option>`:'';
+  const mapOpt=ev&&ev.telAny?`<option value="map">Map: route and car position</option>`:'';
   $('#vSlots').innerHTML=g.lab.map((l,i)=>`<div class="vrow"><label for="vG${i}">${l}</label><select class="btn" id="vG${i}">${vCams.map(c=>`<option value="${c}"${c===want[i]?' selected':''}>${esc(camLabel(c))}</option>`).join('')}${mapOpt}<option value=""${want[i]?'':' selected'}>Empty</option></select></div>`).join('')}
 $('#vCam').addEventListener('change',vSlots);
 async function startVideoExport(){
