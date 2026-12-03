@@ -20,8 +20,10 @@ Made by [Jerome Tan](https://github.com/jerometan1) · Built with [Claude](https
 
 ## What's new in 1.2
 
-- **Export video as a grid of 4 cameras**, with your choice of camera for each corner (front, rear, repeaters or pillars).
+- **Export video as a grid of 4 or 6 cameras** (2 × 2, or 3 on top and 3 below), with your choice of camera for each place.
 - **High quality grid export, up to 4K:** 3840 × 2160 when the cameras record 1920 × 1080, never enlarged past the footage.
+- **Accelerator pedal** in the drive data panel and in the exported drive data bar, next to the brake.
+- **FSD, Autopilot or manual:** coloured bands under the timeline show how the car was being driven, with each one's share of the drive.
 - **Link preview:** sharing the link in Viber, Messenger, WhatsApp and others now shows the title, a short description and a picture.
 
 ## What was new in 1.1
