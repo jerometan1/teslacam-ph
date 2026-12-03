@@ -14,13 +14,14 @@ Made by [Jerome Tan](https://github.com/jerometan1) · Built with [Claude](https
 - **Hard braking and jolts.** Flags sudden stops and bumps on the timeline and in the list, with a Flagged filter and a scan of all drives.
 - **Night view.** Shadow-lifting tone curves (like Brilliance in iOS Photos) for dark garage and night clips.
 - **Snapshots.** Save the current frame, one camera or all of them, stamped with date, time, speed and location.
-- **Export video.** Save a clip of any camera, or a grid of four (2 × 2) or six (3 on top, 3 below) cameras with your choice of camera in each place, in Standard or High quality (up to 4K; 3840 × 2160 when the cameras record 1920 × 1080) (10 s to 5 min). To export an exact part, press **Set start** and **Set end** (or the I and O keys); the part shows on the timeline and the export uses it. Optionally include the drive data in a Tesla-style bar underneath the picture: gear, speed, turn signals, steering, brake and accelerator pedals, Autopilot and g-force, plus time and location. Untick it for the plain footage.
+- **Export video.** Save a clip of any camera, or a grid of four (2 × 2) or six (3 on top, 3 below) cameras with your choice of camera in each place, or the **map** (street map, route and the car's moving position) in any place on the website, in Standard or High quality (up to 4K; 3840 × 2160 when the cameras record 1920 × 1080) (10 s to 5 min). To export an exact part, press **Set start** and **Set end** (or the I and O keys); the part shows on the timeline and the export uses it. Optionally include the drive data in a Tesla-style bar underneath the picture: gear, speed, turn signals, steering, brake and accelerator pedals, Autopilot and g-force, plus time and location. Untick it for the plain footage.
 - **Manage the drive.** Storage overview, multi-select, Export, Move (copy, verify, then remove, e.g. to a NAS) and Delete. Exports keep Tesla's folder layout.
 - **Light and dark themes**, and it installs as an app.
 
 ## What's new in 1.2
 
 - **Export video as a grid of 4 or 6 cameras** (2 × 2, or 3 on top and 3 below), with your choice of camera for each place.
+- **Map in the grid:** any place in a grid export can show the street map with the route and the car's position and heading (website; needs GPS drive data).
 - **High quality grid export, up to 4K:** 3840 × 2160 when the cameras record 1920 × 1080, never enlarged past the footage.
 - **Accelerator pedal** in the drive data panel and in the exported drive data bar, next to the brake.
 - **Trim before export:** Set start and Set end (keys I and O) mark the exact part to export, shown on the timeline.

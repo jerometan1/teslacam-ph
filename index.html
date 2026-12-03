@@ -844,6 +844,45 @@ function drawBar(x,W,Y,B,p,when,meta){
   const gr=PH*0.32,gm=Math.hypot(p.ax||0,p.ay||0)/9.81;x.beginPath();x.arc(cx(7),cy-6*u,gr,0,7);x.strokeStyle=p.bk?'#e5383b':'#3a3f46';x.lineWidth=2*u;x.stroke();
   const k=Math.min(1,gm/1)*gr*0.8,an=Math.atan2(-(p.ax||0),(p.ay||0));x.beginPath();x.arc(cx(7)+Math.cos(an)*k,cy-6*u+Math.sin(an)*k,5*u,0,7);x.fillStyle=on;x.fill();
   x.fillStyle='#c4c8ce';x.font=font(500,14);x.fillText(`${gm.toFixed(2)}g`,cx(7),cy+gr+6*u);x.textAlign='left'}
+// ---- Map for grid export: street map, the drive's route, and the car's position and heading ----
+const merc=(la,lo,z)=>{const n=256*2**z,r=Math.max(-85,Math.min(85,la))*Math.PI/180;return[(lo+180)/360*n,(1-Math.log(Math.tan(r)+1/Math.cos(r))/Math.PI)/2*n]};
+async function buildMap(TW,TH,g0,g1){
+  const all=[];for(const s of ev.segs){if(!s.tel||!s.tel.n)continue;for(const p of s.tel.pts)if(p.la||p.lo)all.push({g:s.o+tAt(s,p),la:p.la,lo:p.lo})}
+  if(!all.length)return{none:true};
+  let pick=all.filter(q=>q.g>=g0-2&&q.g<=g1+2);if(pick.length<2)pick=all;
+  let la0=Infinity,la1=-Infinity,lo0=Infinity,lo1=-Infinity;for(const q of pick){la0=Math.min(la0,q.la);la1=Math.max(la1,q.la);lo0=Math.min(lo0,q.lo);lo1=Math.max(lo1,q.lo)}
+  // zoom: the largest that fits the route with a margin, at most street level
+  let z=17;for(;z>3;z--){const a=merc(la1,lo0,z),b=merc(la0,lo1,z);if(b[0]-a[0]<=TW*0.8&&b[1]-a[1]<=TH*0.8)break}
+  const c0=merc((la0+la1)/2,(lo0+lo1)/2,z),ox=c0[0]-TW/2,oy=c0[1]-TH/2,P=(la,lo)=>{const m=merc(la,lo,z);return[m[0]-ox,m[1]-oy]};
+  const cv=document.createElement('canvas');cv.width=TW;cv.height=TH;const x=cv.getContext('2d'),dark=document.documentElement.dataset.look!=='light';
+  x.fillStyle=dark?'#1b1e22':'#e9ebee';x.fillRect(0,0,TW,TH);
+  const onSite=TOP&&/^https?:$/.test(location.protocol)&&!NATIVE;
+  const tpl=CARTO_KEY?`https://basemaps.cartocdn.com/rastertiles/${dark?'dark_all':'light_all'}/{z}/{x}/{y}.png?key=${encodeURIComponent(CARTO_KEY)}`:(onSite?'https://tile.openstreetmap.org/{z}/{x}/{y}.png':null);
+  const attr=tpl?(CARTO_KEY?'© OpenStreetMap contributors © CARTO':'© OpenStreetMap contributors'):'';let loaded=0;
+  if(tpl){const tx0=Math.floor(ox/256),ty0=Math.floor(oy/256),tx1=Math.floor((ox+TW)/256),ty1=Math.floor((oy+TH)/256),n=2**z,jobs=[];
+    if(!CARTO_KEY&&dark)x.filter='invert(1) hue-rotate(180deg) brightness(.85) contrast(.9)';
+    for(let ty=ty0;ty<=ty1;ty++)for(let tx=tx0;tx<=tx1;tx++){if(ty<0||ty>=n)continue;const wx=((tx%n)+n)%n;
+      jobs.push(new Promise(r=>{const im=new Image();im.crossOrigin='anonymous';im.onload=()=>{try{x.drawImage(im,tx*256-ox,ty*256-oy);loaded++}catch{}r()};im.onerror=()=>r();
+        im.src=tpl.replace('{z}',z).replace('{x}',wx).replace('{y}',ty)}))}
+    await Promise.race([Promise.all(jobs),new Promise(r=>setTimeout(r,8000))]);x.filter='none'}
+  // whole drive faint, the exported part bold
+  const line=(pts,w,col)=>{if(pts.length<2)return;x.beginPath();pts.forEach((q,i)=>{const [a,b]=P(q.la,q.lo);i?x.lineTo(a,b):x.moveTo(a,b)});x.lineWidth=w;x.lineJoin=x.lineCap='round';x.strokeStyle=col;x.stroke()};
+  const u=Math.max(1,TH/540);line(all,4*u,dark?'rgba(255,255,255,.28)':'rgba(0,0,0,.22)');line(pick,6*u,'#3e8bff');
+  return{cv,P,u,attr:loaded?attr:'',dark}}
+function drawMap(x,X,Y,TW,TH,M,p){
+  x.save();x.beginPath();x.rect(X,Y,TW,TH);x.clip();
+  const fs=Math.round(TH*0.045),pad=fs*0.6;
+  if(!M||M.none){x.fillStyle='#000';x.fillRect(X,Y,TW,TH);x.fillStyle='#8d939c';x.font=`500 ${fs}px Barlow, system-ui, sans-serif`;x.textAlign='center';x.textBaseline='middle';x.fillText('No GPS in this clip',X+TW/2,Y+TH/2)}
+  else{x.drawImage(M.cv,X,Y);
+    if(p&&(p.la||p.lo)){const [a,b]=M.P(p.la,p.lo),u=M.u;x.save();x.translate(X+a,Y+b);
+      x.beginPath();x.arc(0,0,16*u,0,7);x.fillStyle='rgba(62,139,255,.25)';x.fill();
+      x.rotate((p.hd||0)*Math.PI/180);x.beginPath();x.moveTo(0,-11*u);x.lineTo(8*u,8*u);x.lineTo(0,4*u);x.lineTo(-8*u,8*u);x.closePath();
+      x.fillStyle='#fff';x.strokeStyle='#3e8bff';x.lineWidth=3*u;x.stroke();x.fill();x.restore()}
+    if(M.attr){x.font=`500 ${Math.round(fs*0.62)}px Barlow, system-ui, sans-serif`;x.textAlign='right';x.textBaseline='bottom';const w=x.measureText(M.attr).width+pad;
+      x.fillStyle='rgba(0,0,0,.5)';x.fillRect(X+TW-w-pad*0.5,Y+TH-fs*1.1,w+pad*0.5,fs*1.1);x.fillStyle='#e6e8eb';x.fillText(M.attr,X+TW-pad*0.75,Y+TH-fs*0.2)}}
+  // label like the cameras
+  x.font=`600 ${fs}px Barlow, system-ui, sans-serif`;x.textAlign='left';x.textBaseline='middle';const lw=x.measureText('Map').width+pad*2;
+  rr(x,X+pad,Y+pad,lw,fs*1.7,fs*0.5);x.fillStyle='rgba(0,0,0,.55)';x.fill();x.fillStyle='#fff';x.fillText('Map',X+pad*2,Y+pad+fs*0.87);x.restore()}
 let vjob=null;
 function openVideoExport(){if(!ev)return;pause();const cams=ev.cams.filter(c=>ev.segs[seg].files[c]);
   vCams=cams;
@@ -858,27 +897,30 @@ const GRID={grid4:{cols:2,want:['front','back','left_repeater','right_repeater']
 let vCams=[];
 function vSlots(){const g=GRID[$('#vCam').value];$('#vGrid').hidden=!g;if(!g)return;
   const want=g.want.map(c=>vCams.includes(c)?c:null),rest=vCams.filter(c=>!want.includes(c));for(let i=0;i<want.length;i++)if(!want[i]&&rest.length)want[i]=rest.shift();
-  $('#vSlots').innerHTML=g.lab.map((l,i)=>`<div class="vrow"><label for="vG${i}">${l}</label><select class="btn" id="vG${i}">${vCams.map(c=>`<option value="${c}"${c===want[i]?' selected':''}>${esc(camLabel(c))}</option>`).join('')}<option value=""${want[i]?'':' selected'}>Empty</option></select></div>`).join('')}
+  const mapOpt=!NATIVE&&ev&&ev.telAny?`<option value="map">Map: route and car position</option>`:'';
+  $('#vSlots').innerHTML=g.lab.map((l,i)=>`<div class="vrow"><label for="vG${i}">${l}</label><select class="btn" id="vG${i}">${vCams.map(c=>`<option value="${c}"${c===want[i]?' selected':''}>${esc(camLabel(c))}</option>`).join('')}${mapOpt}<option value=""${want[i]?'':' selected'}>Empty</option></select></div>`).join('')}
 $('#vCam').addEventListener('change',vSlots);
 async function startVideoExport(){
   const sel=$('#vCam').value,G=GRID[sel],grid=!!G,cols=G?G.cols:1,len=+$('#vLen').value,withBar=$('#vBar').checked;
   // grid: the camera picked for each place
   const slots=grid?G.want.map((_,i)=>$('#vG'+i).value||null):[sel];
-  if(grid&&!slots.some(Boolean)){$('#status').textContent='Pick at least one camera for the grid';try{$('#vdlg').close()}catch{}return}
-  const cam=grid?slots.find(Boolean):sel;
+  const camSlots=slots.filter(c=>c&&c!=='map');
+  if(grid&&!camSlots.length){$('#status').textContent='Pick at least one camera for the grid';try{$('#vdlg').close()}catch{}return}
+  const cam=grid?camSlots[0]:sel;
   if(grid)layout='grid';else{layout='focus';mainCam=cam}arrange();$('#vForm').hidden=true;$('#vProg').hidden=false;
   const tr=trimRange(),lim=NATIVE?120:300;
   if(tr){seek(tr.a);await new Promise(r=>{const t0=performance.now(),w=()=>{const m=tiles[master()].v;if((m.readyState>=2&&Math.abs(cur()-tr.a)<0.4)||performance.now()-t0>4000)r();else setTimeout(w,50)};w()})}
-  await Promise.all(slots.filter(Boolean).map(c=>{const v=tiles[c].v;return v.readyState>=2?0:new Promise(r=>{v.addEventListener('loadeddata',r,{once:true});setTimeout(r,3000)})}));
+  await Promise.all(camSlots.map(c=>{const v=tiles[c].v;return v.readyState>=2?0:new Promise(r=>{v.addEventListener('loadeddata',r,{once:true});setTimeout(r,3000)})}));
   const v=tiles[cam].v,vw=v.videoWidth||1280,vh=v.videoHeight||960,hi=grid&&$('#vQ').value==='hi';
   // High: each place at the cameras' own size, up to 3840 wide in total; never enlarged past the footage
-  const natW=Math.max(...slots.filter(Boolean).map(c=>tiles[c].v.videoWidth||vw));
+  const natW=Math.max(...camSlots.map(c=>tiles[c].v.videoWidth||vw));
   // size: keep the whole frame within what video encoders accept (4096 × 2304 worth of pixels)
   const rows=grid?2:1,fit=w=>{const tw=w&~1,th=Math.round(tw*vh/vw)&~1,W=tw*cols,H=th*rows,B=withBar?(Math.round(W*0.075)&~1):0;return{TW:tw,TH:th,W,H,B}};
   let sz=fit(grid?(hi?Math.min(3840/cols|0,natW):Math.min(1920/cols|0,vw)):Math.min(1920,vw));
   for(let i=0;i<20&&sz.W*(sz.H+sz.B)>4096*2304;i++)sz=fit(Math.floor(sz.TW*0.97));
   const {TW,TH,W,H,B}=sz;
   const cv=document.createElement('canvas');cv.width=W;cv.height=H+B;const x=cv.getContext('2d');x.fillStyle='#000';x.fillRect(0,0,W,H+B);
+  const MAP=slots.includes('map')?(($('#vProgText').textContent='Loading the map…'),await buildMap(TW,TH,cur(),tr?Math.min(tr.b,cur()+lim):Math.min(ev.total,cur()+len))):null;
   const types=['video/mp4;codecs=avc1.640028','video/mp4;codecs=avc1','video/mp4','video/webm;codecs=vp9','video/webm'],type=types.find(t=>MediaRecorder.isTypeSupported(t))||'';
   const rec=new MediaRecorder(cv.captureStream(30),{mimeType:type||undefined,videoBitsPerSecond:Math.round(W*(H+B)*30*0.08)}),chunks=[];
   rec.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push(e.data)};
@@ -887,7 +929,9 @@ async function startVideoExport(){
   rec.start(500);play();
   await new Promise(done=>{const step=()=>{if(job.stop||!playing||cur()>=gEnd-0.02){done();return}
       const s=ev.segs[seg];
-      slots.forEach((c,i)=>{const X=(i%cols)*TW,Y=Math.floor(i/cols)*TH,vv=c&&tiles[c].v,ok=vv&&s.files[c]&&!tiles[c].bad&&vv.readyState>=2;
+      slots.forEach((c,i)=>{const X=(i%cols)*TW,Y=Math.floor(i/cols)*TH;
+        if(c==='map'){drawMap(x,X,Y,TW,TH,MAP,telAt(s,tiles[master()].v.currentTime||0));return}
+        const vv=c&&tiles[c].v,ok=vv&&s.files[c]&&!tiles[c].bad&&vv.readyState>=2;
         x.fillStyle='#000';x.fillRect(X,Y,TW,TH);
         if(ok){const a=(vv.videoWidth||vw)/(vv.videoHeight||vh),fw=Math.min(TW,TH*a),fh=fw/a,dx=X+(TW-fw)/2,dy=Y+(TH-fh)/2;
           x.save();if(useFilter)x.filter=VF[night];if(mirror&&(c==='back'||c.endsWith('repeater'))){x.translate(dx*2+fw,0);x.scale(-1,1)}x.drawImage(vv,dx,dy,fw,fh);x.restore()}
@@ -897,7 +941,7 @@ async function startVideoExport(){
             rr(x,X+pad,Y+pad,lw,fs*1.7,fs*0.5);x.fillStyle='rgba(0,0,0,.55)';x.fill();x.fillStyle='#fff';x.fillText(lab,X+pad*2,Y+pad+fs*0.87)}}});
       if(grid){x.fillStyle='#000';for(let k=1;k<cols;k++)x.fillRect(k*TW-1,0,2,H);x.fillRect(0,TH-1,W,2)}
       if(B){const t=tiles[master()].v.currentTime||0;drawBar(x,W,H,B,telAt(s,t),new Date(s.t.getTime()+t*1000),meta)}
-      const pr=Math.min(1,(cur()-g0)/(gEnd-g0||1));$('#vProgBar').style.width=(pr*100)+'%';$('#vProgText').textContent=`Recording ${grid?slots.length+' cameras':camLabel(cam)}… ${Math.round(cur()-g0)} of ${Math.round(gEnd-g0)} s`;
+      const pr=Math.min(1,(cur()-g0)/(gEnd-g0||1));$('#vProgBar').style.width=(pr*100)+'%';$('#vProgText').textContent=`Recording ${grid?'the grid':camLabel(cam)}… ${Math.round(cur()-g0)} of ${Math.round(gEnd-g0)} s`;
       requestAnimationFrame(step)};requestAnimationFrame(step)});
   pause();await new Promise(r=>{rec.onstop=r;rec.stop()});vjob=null;
   const ext=(rec.mimeType||type).includes('mp4')?'mp4':'webm',blob=new Blob(chunks,{type:rec.mimeType||type||'video/webm'});
