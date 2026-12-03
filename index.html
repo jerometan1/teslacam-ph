@@ -326,16 +326,19 @@ function box(dv,a,b,name){for(let p=a;p+8<=b;){let sz=dv.getUint32(p),h=8;const 
 function frameTimes(dv){try{const mo=box(dv,0,dv.byteLength,'moov'),tk=box(dv,mo.s,mo.e,'trak'),md=box(dv,tk.s,tk.e,'mdia'),hd=box(dv,md.s,md.e,'mdhd'),mi=box(dv,md.s,md.e,'minf'),sb=box(dv,mi.s,mi.e,'stbl'),st=box(dv,sb.s,sb.e,'stts');
   const ts=dv.getUint8(hd.s)===1?dv.getUint32(hd.s+20):dv.getUint32(hd.s+12),out=[];let t=0,p=st.s+8;
   for(let n=dv.getUint32(st.s+4);n-->0;p+=8){const c=dv.getUint32(p),d=dv.getUint32(p+4)/ts;for(let j=0;j<c;j++){out.push(t);t+=d}}return out}catch{return null}}
+function isHevc(dv){try{const mo=box(dv,0,dv.byteLength,'moov'),tk=box(dv,mo.s,mo.e,'trak'),md=box(dv,tk.s,tk.e,'mdia'),mi=box(dv,md.s,md.e,'minf'),sb=box(dv,mi.s,mi.e,'stbl'),sd=box(dv,sb.s,sb.e,'stsd');
+  const t=String.fromCharCode(dv.getUint8(sd.s+12),dv.getUint8(sd.s+13),dv.getUint8(sd.s+14),dv.getUint8(sd.s+15));return t==='hvc1'||t==='hev1'}catch{return false}}
 function unEsc(b){const o=new Uint8Array(b.length);let n=0,z=0;for(const x of b){if(z>=2&&x===3){z=0;continue}o[n++]=x;z=x===0?z+1:0}return o.subarray(0,n)}
 function pb(b){const o={},dv=new DataView(b.buffer,b.byteOffset,b.byteLength);let i=0;
   const vi=()=>{let r=0,m=1,x;do{x=b[i++];r+=(x&127)*m;m*=128}while(x&128&&i<b.length);return r};
   while(i<b.length){const k=vi(),f=Math.floor(k/8),w=k%8;if(w===0)o[f]=vi();else if(w===1){o[f]=dv.getFloat64(i,true);i+=8}else if(w===5){o[f]=dv.getFloat32(i,true);i+=4}else if(w===2)i+=vi();else break}return o}
 async function readTel(file){
   const buf=await file.arrayBuffer(),dv=new DataView(buf),u8=new Uint8Array(buf),md=box(dv,0,dv.byteLength,'mdat');if(!md)return{n:0};
-  const times=frameTimes(dv),pts=[];let pend=null,fi=-1;
-  for(let c=md.s;c+4<=md.e;){const len=dv.getUint32(c);c+=4;if(len<1||c+len>u8.length)break;const ty=u8[c]&31;
-    if(ty===6&&u8[c+1]===5){let i=c+3;while(i<c+len&&u8[i]===0x42)i++;if(i>c+3&&u8[i]===0x69){try{pend=pb(unEsc(u8.subarray(i+1,c+len-1)))}catch{}}}
-    else if(ty===1||ty===5){if(u8[c+1]&128){fi++;if(pend&&fi%2===0)pts.push({fi,t:times&&times[fi]!=null?times[fi]:null,sp:pend[4]||0,g:pend[2]||0,ap:pend[10]||0,st:pend[6]||0,bl:!!pend[7],br:!!pend[8],bk:!!pend[9],la:pend[11]||0,lo:pend[12]||0,hd:pend[13]||0,ax:pend[14]||0,ay:pend[15]||0,az:pend[16]||0});pend=null}}
+  const times=frameTimes(dv),hv=isHevc(dv),pts=[];let pend=null,fi=-1;
+  // H.264: 1-byte NAL header (SEI=6, slices 1/5). HEVC: 2-byte header (SEI=39/40, slices 0-31)
+  for(let c=md.s;c+4<=md.e;){const len=dv.getUint32(c);c+=4;if(len<1||c+len>u8.length)break;const h=hv?2:1,ty=hv?(u8[c]>>1)&63:u8[c]&31,isSei=hv?(ty===39||ty===40):ty===6,isVcl=hv?ty<32:(ty===1||ty===5);
+    if(isSei&&u8[c+h]===5){let i=c+h+2;const i0=i;while(i<c+len&&u8[i]===0x42)i++;if(i>i0&&u8[i]===0x69){try{pend=pb(unEsc(u8.subarray(i+1,c+len-1)))}catch{}}}
+    else if(isVcl){if(u8[c+h]&128){fi++;if(pend&&fi%2===0)pts.push({fi,t:times&&times[fi]!=null?times[fi]:null,sp:pend[4]||0,g:pend[2]||0,ap:pend[10]||0,st:pend[6]||0,bl:!!pend[7],br:!!pend[8],bk:!!pend[9],la:pend[11]||0,lo:pend[12]||0,hd:pend[13]||0,ax:pend[14]||0,ay:pend[15]||0,az:pend[16]||0});pend=null}}
     c+=len}
   const nf=fi+1;for(const p of pts)p.f=nf?p.fi/nf:0;return{n:pts.length,pts}}
 const tAt=(s,p)=>p.t!=null?p.t:p.f*(s.d||s.len);
@@ -346,7 +349,9 @@ const ensureTel=(e,s)=>s.telP||(s.telP=readSeg(e,s).then(r=>{s.tel=r;if(r.n)e.te
 let telJob=0,lastP,locT=0,map=null,routeLine=null,carDot=null,mapFor=null,Lp=null;
 async function telRun(e){const my=++telJob,n=e.segs.length,order=[];for(let k=0;k<n;k++)order.push((seg+k)%n);let done=0,empty=0;
   if(e.type==='Sentry'&&!e.telAny){e.telFinished=true;e.telSkipped=true;if(e===ev)telStatus(e);return}
-  for(const i of order){if(my!==telJob)return;const r=await ensureTel(e,e.segs[i]);done++;e.telDone=done;if(!r.n&&!e.telAny&&++empty>=3){e.telSkipped=true;break}if(e===ev){telStatus(e);if(e.telAny&&(i===seg||done%6===0))drawRoute(e)}}
+  if(!e.telAny&&n>3){for(const i of [...new Set([seg,0,n>>1,n-1])]){if(my!==telJob)return;await ensureTel(e,e.segs[i])}
+    if(!e.telAny){e.telFinished=true;e.telSkipped=true;if(e===ev){telStatus(e);lastP=undefined}return}}
+  for(const i of order){if(my!==telJob)return;await ensureTel(e,e.segs[i]);done++;e.telDone=done;if(e===ev){telStatus(e);if(e.telAny&&(i===seg||done%6===0))drawRoute(e)}}
   e.telFinished=true;analyze(e);if(e===ev){telStatus(e);drawRoute(e);showFlags()}if(e.flags&&e.flags.length)renderList()}
 function telStatus(e){const m=$('#telMsg');
   if(!e.telFinished)m.textContent=`Reading drive data… ${e.telDone||0} of ${e.segs.length} clips`;
