@@ -2,6 +2,7 @@
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>TeslaCam PH</title>
 <meta name="author" content="Jerome Tan">
+<meta name="version" content="1.1">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/favicon-32.png" sizes="32x32">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -152,9 +153,10 @@ body.sel .ev.on{border-left-color:transparent}
     <ul>
       <li>Reads RecentClips, SavedClips and SentryClips, with event location and trigger reason</li>
       <li>Handles 4-camera and 6-camera (pillar) cars. Tesla saves video in one-minute pieces; they're joined so each event plays as one continuous video, however long</li>
-      <li>On iPhone or iPad, use Pick clip files and select the .mp4 files from one event</li>
+      <li>Export video clips of any camera, with an optional drive data bar: gear, speed, turn signals, steering, Autopilot and g-force</li>
+      <li>On iPhone or iPad, use Open folder (iPadOS 18.4 or newer) or Pick clip files</li>
     </ul>
-    <p class="indep">Made by <a href="https://github.com/jerometan1" target="_blank" rel="noopener">Jerome Tan</a> · Built with <a href="https://claude.ai" target="_blank" rel="noopener">Claude</a><br>TeslaCam PH is an independent project and is not affiliated with Tesla, Inc.</p>
+    <p class="indep">TeslaCam PH v1.1 · Made by <a href="https://github.com/jerometan1" target="_blank" rel="noopener">Jerome Tan</a> · Built with <a href="https://claude.ai" target="_blank" rel="noopener">Claude</a><br>TeslaCam PH is an independent project and is not affiliated with Tesla, Inc.</p>
   </div>
   <svg viewBox="0 0 400 440" aria-hidden="true">
     <defs>
@@ -239,7 +241,7 @@ body.sel .ev.on{border-left-color:transparent}
   <div id="vForm"><p>Starts at the current moment and records as it plays, so a 30-second clip takes 30 seconds.</p>
     <div class="vrow"><label for="vCam">Camera</label><select class="btn" id="vCam"></select></div>
     <div class="vrow"><label for="vLen">Length</label><select class="btn" id="vLen"><option value="10">10 seconds</option><option value="30" selected>30 seconds</option><option value="60">1 minute</option><option value="120">2 minutes</option><option value="300">5 minutes</option></select></div>
-    <label class="vchk"><input type="checkbox" id="vBar" checked> Drive data bar below the video</label>
+    <label class="vchk"><input type="checkbox" id="vBar" checked> Include drive data (gear, speed, signals, steering, Autopilot, g-force) in a bar below the video</label>
     <div class="row"><button class="btn" id="vNo">Cancel</button><button class="btn pri" id="vGo">Export</button></div></div>
   <div id="vProg" hidden><p id="vProgText">Recording…</p><div class="sbar"><i id="vProgBar" style="width:0;background:var(--red)"></i></div><p class="vnote">Keep this window visible while it records.</p>
     <div class="row"><button class="btn" id="vStop">Stop</button></div></div></dialog>

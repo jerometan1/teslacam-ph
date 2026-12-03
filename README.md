@@ -4,7 +4,7 @@ View, manage and export your Tesla dashcam and Sentry footage, right in your bro
 
 **Use it:** https://jerometan1.github.io/teslacam-ph/
 
-Made by [Jerome Tan](https://github.com/jerometan1) · Built with [Claude](https://claude.ai)
+Made by [Jerome Tan](https://github.com/jerometan1) · Built with [Claude](https://claude.ai) · **Version 1.1**
 
 ## Features
 
@@ -14,9 +14,18 @@ Made by [Jerome Tan](https://github.com/jerometan1) · Built with [Claude](https
 - **Hard braking and jolts.** Flags sudden stops and bumps on the timeline and in the list, with a Flagged filter and a scan of all drives.
 - **Night view.** Shadow-lifting tone curves (like Brilliance in iOS Photos) for dark garage and night clips.
 - **Snapshots.** Save the current frame, one camera or all of them, stamped with date, time, speed and location.
-- **Export video.** Save a clip of one camera (10 s to 5 min) with a Tesla-style drive data bar underneath: gear, speed, turn signals, steering, Autopilot, brake and g-force, plus time and location.
+- **Export video.** Save a clip of any camera (10 s to 5 min). Optionally include the drive data in a Tesla-style bar underneath the picture: gear, speed, turn signals, steering, Autopilot, brake and g-force, plus time and location. Untick it for the plain footage.
 - **Manage the drive.** Storage overview, multi-select, Export, Move (copy, verify, then remove, e.g. to a NAS) and Delete. Exports keep Tesla's folder layout.
 - **Light and dark themes**, and it installs as an app.
+
+## What's new in 1.1
+
+- **Export video** with an option to include the drive data bar (gear, speed, signals, steering, Autopilot, g-force, time and place).
+- Drive data now also read from **HEVC (H.265)** footage, and from drives that start while parked.
+- Map: OpenStreetMap on the website; CARTO street map when a free CARTO key is set (CARTO now requires one).
+- Clearer wording; folder picking noted for iPadOS 18.4 and newer.
+
+Version 1.0 was the first public release: synced playback, drive data and route map, hard-braking and jolt markers, night view, snapshots, storage overview, export, move and delete, light and dark themes, installable web app and the native Mac app.
 
 ## Which browser can do what
 
