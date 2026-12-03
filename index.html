@@ -1,0 +1,806 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TeslaCam PH</title>
+<meta name="author" content="Jerome Tan">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/favicon-32.png" sizes="32x32">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="theme-color" content="#0b0c0e">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="TeslaCam PH">
+<meta name="description" content="TeslaCam PH: view, manage and export Tesla dashcam and Sentry footage in your browser. Made by Jerome Tan.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: calm instrument panel; the footage is the point
+   IDEA: the car's own camera viewer: black glass, windows around a car
+   PICTURE: synced camera grid; empty state shows a top-down car with its camera cones
+   COLOUR and TYPE: black glass, cool greys, one signal red; Barlow
+   LAYOUT: player left, event list right; stacks on phones */
+:root{color-scheme:dark;--bg:#0b0c0e;--panel:#141619;--line:#24272c;--ink:#eceef1;--mut:#8d939c;--red:#e5383b;--hi:#1b1e22;--sub:#c4c8ce;--chip:#2a2d33;--line2:#3a3f46;--onink:#0b0c0e;--fill:#bfc5cd;--link:#9cc3ff;--redt:#ff8a8c;--bluet:#93bcff;--amber:#f5b84a}
+:root[data-look=light]{color-scheme:light;--bg:#f3f4f6;--panel:#ffffff;--line:#dfe2e6;--ink:#15171a;--mut:#5f656d;--hi:#e9ebee;--sub:#3d4248;--chip:#e4e7eb;--line2:#c3c8ce;--onink:#ffffff;--fill:#3d4248;--link:#1f5fbf;--redt:#c62828;--bluet:#1f5fbf;--amber:#a86400}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip}
+button,select{font:inherit;color:inherit}
+a{color:var(--link)}
+:focus-visible{outline:2px solid var(--red);outline-offset:2px}
+.btn{text-decoration:none;min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:var(--hi);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px;font-weight:600;white-space:nowrap}
+.btn:hover{border-color:var(--line2)}
+.btn.pri{background:var(--ink);color:var(--onink);border-color:var(--ink)}
+.btn.del{color:var(--redt)}.btn.danger{background:#b3262a;border-color:#b3262a;color:#fff}
+dialog{background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:14px;max-width:460px;width:calc(100% - 32px);padding:22px}
+dialog::backdrop{background:#000b}dialog h3{margin:0 0 8px;font-size:20px}dialog p{color:var(--sub);margin:0 0 18px}
+dialog .row{display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap}
+.btn[aria-pressed=true]{border-color:var(--ink)}
+.ic{width:44px;padding:0}
+select.btn{padding:0 10px}
+header{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px max(2vw,12px);border-bottom:1px solid var(--line)}
+header h1{font-size:20px;margin:0;font-weight:700;display:flex;align-items:center;gap:10px}
+.dot{width:10px;height:10px;border-radius:50%;background:var(--red);box-shadow:0 0 0 4px #e5383b33}
+#status{color:var(--mut);font-size:14px;margin-right:auto}
+#empty{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr);gap:clamp(20px,4vw,64px);align-items:center;padding:clamp(28px,6vw,80px) max(5vw,16px);max-width:1240px;margin:0 auto}
+#empty h2{font-size:clamp(32px,4.4vw,50px);line-height:1.05;margin:0 0 16px;text-wrap:balance;font-weight:700}
+#empty p{color:var(--sub);max-width:60ch;margin:0 0 22px;font-size:17px}
+#empty ul{color:var(--mut);padding-left:18px;margin:22px 0 0;font-size:15px}
+#empty .row{display:flex;gap:10px;flex-wrap:wrap}
+#empty svg{width:100%;max-height:440px}
+#msg{color:var(--redt);font-weight:600}
+#empty .indep{font-size:13px;color:var(--mut);margin:18px 0 0}
+body.over #empty,body.over #stage{outline:2px dashed var(--red);outline-offset:-8px}
+main{display:none;grid-template-columns:minmax(0,1fr) 340px;min-height:calc(100vh - 65px)}
+body.has main{display:grid}body.has #empty{display:none}
+#stage{padding:14px max(1.5vw,10px)}
+#stage:fullscreen{background:#000;overflow:auto;padding:12px}
+#info{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:baseline;margin-bottom:10px}
+#info b{font-size:20px}#info span{color:var(--mut);font-size:14px}
+#cams{display:grid;gap:6px;grid-template-columns:repeat(var(--c,3),minmax(0,1fr))}
+#cams.focus{grid-template-columns:repeat(auto-fill,minmax(118px,1fr))}
+.tile{position:relative;background:#000;border-radius:8px;overflow:hidden;aspect-ratio:4/3;cursor:pointer;border:1px solid #1a1c20}
+#cams.focus .tile.main{grid-column:1/-1;aspect-ratio:16/10;max-height:64vh}
+.tile video{width:100%;height:100%;object-fit:contain;display:block;filter:var(--vf,none)}
+.tile.mir video{transform:scaleX(-1)}
+.tile.main{border-color:var(--line2)}
+.lab{position:absolute;left:6px;top:6px;font-size:13px;font-weight:600;background:#000b;color:#fff;padding:1px 8px;border-radius:6px}
+.tile .msg{position:absolute;inset:0;display:none;place-items:center;color:var(--mut);font-size:13px;text-align:center;padding:10px}
+.tile.none .msg{display:grid}
+.tile.ph{display:grid;place-items:center;background:var(--panel);border:1px dashed var(--line2);cursor:default;color:var(--mut);font-size:13px}.tile.hid{display:none}
+#tl{position:relative;height:44px;margin-top:10px;cursor:pointer;touch-action:none;user-select:none}
+.rail{position:absolute;left:0;right:0;top:18px;height:8px;border-radius:4px;background:var(--chip);overflow:hidden}
+#fill{position:absolute;left:0;top:0;bottom:0;width:0;background:var(--fill)}
+.tick{position:absolute;top:15px;width:1px;height:14px;background:var(--line2);pointer-events:none}
+#mark{position:absolute;top:8px;width:4px;height:28px;margin-left:-2px;background:var(--red);border-radius:2px;display:none;pointer-events:none}
+#knob{position:absolute;top:13px;left:0;width:18px;height:18px;margin-left:-9px;border-radius:50%;background:var(--ink);box-shadow:0 0 0 3px var(--bg);pointer-events:none}
+.bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+#clock{font-variant-numeric:tabular-nums;font-weight:700;font-size:22px;margin-left:6px}
+#elapsed{color:var(--mut);font-variant-numeric:tabular-nums;font-size:14px;margin-right:auto}
+.keys{color:var(--mut);font-size:13px;margin-top:10px}
+aside{border-left:1px solid var(--line);max-height:calc(100vh - 65px);overflow:auto;position:sticky;top:0}
+.stick{position:sticky;top:0;background:var(--bg);z-index:2;border-bottom:1px solid var(--line)}
+#filters{display:flex;gap:6px;padding:10px 12px;flex-wrap:wrap}
+#selBar{padding:0 12px 12px;display:grid;gap:8px}#selInfo{font-size:14px;font-weight:600}
+#selBar .row{display:flex;gap:6px;flex-wrap:wrap}#selHint{margin:0;font-size:13px;color:var(--mut)}#selBar .btn{min-height:40px;padding:0 12px}
+#store{padding:12px 14px;border-bottom:1px solid var(--line)}
+.sbar{display:flex;height:8px;border-radius:4px;overflow:hidden;background:var(--chip)}.sbar i{display:block;height:100%}
+.sline{font-size:14px;margin-top:8px;color:var(--sub)}.slegend{display:flex;flex-wrap:wrap;gap:2px 12px;font-size:13px;color:var(--mut);margin-top:2px}
+.slegend i{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:5px}
+.th{position:relative}.ck{display:none;position:absolute;left:5px;top:5px;width:20px;height:20px;border-radius:5px;border:2px solid #fff;background:#000a}
+body.sel .ck{display:block}.ev.picked .ck{background:var(--red);border-color:var(--red)}
+.ev.picked .ck::after{content:"";position:absolute;left:5px;top:1px;width:5px;height:10px;border:solid #fff;border-width:0 2px 2px 0;transform:rotate(45deg)}
+body.sel .ev.on{border-left-color:transparent}
+.chip{min-height:36px;padding:0 12px;border-radius:18px;border:1px solid var(--line);background:none;cursor:pointer;font-size:14px;font-weight:600}
+.chip span{color:var(--mut);margin-left:3px}
+.chip[aria-pressed=true]{background:var(--ink);color:var(--onink)}.chip[aria-pressed=true] span{color:inherit;opacity:.6}
+.day{padding:14px 14px 4px;font-size:13px;color:var(--mut);font-weight:600}
+.ev{display:grid;grid-template-columns:92px minmax(0,1fr);gap:10px;align-items:center;padding:7px 12px;width:100%;text-align:left;background:none;border:0;border-left:3px solid transparent;cursor:pointer}
+.ev:hover{background:var(--hi)}.ev.on{background:var(--hi);border-left-color:var(--red)}
+.th{aspect-ratio:4/3;background:#000 center/cover;border-radius:6px;border:1px solid var(--line)}
+.ev b{display:block;font-size:16px;font-variant-numeric:tabular-nums}
+.ev small{display:block;color:var(--mut);font-size:13px;line-height:1.35;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tag{font-size:12px;font-weight:700;padding:1px 6px;border-radius:4px;background:var(--chip);color:var(--sub);margin-right:6px}
+.tag.Sentry{background:#e5383b2b;color:var(--redt)}.tag.Saved{background:#3a7bd52b;color:var(--bluet)}
+#drive{display:grid;grid-template-columns:minmax(0,360px) minmax(0,1fr);gap:12px;margin-top:14px;align-items:start}
+#hud{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px;display:grid;gap:10px}
+#hud.off .live{opacity:.35}
+.spd{display:flex;align-items:baseline;gap:8px}.spd b{font-size:46px;line-height:1;font-variant-numeric:tabular-nums}.spd span{color:var(--mut);font-weight:600}
+.hrow{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.gears span{display:inline-grid;place-items:center;width:28px;height:28px;border-radius:7px;color:var(--mut);font-weight:700}.gears span.on{background:var(--ink);color:var(--onink)}
+.chip2{padding:3px 10px;border-radius:7px;background:var(--chip);font-size:14px;font-weight:600;color:var(--sub)}
+.chip2.ap{background:#1f3a66;color:#a9c8ff}.chip2.brk{background:#5a1d1f;color:#ff9a9c}
+.blk{width:22px;height:22px;color:var(--line2)}.blk.on{color:#3ecf6a}
+#wheel{width:26px;height:26px;transition:transform .1s linear}
+#hGps{font-size:14px;color:var(--sub);font-variant-numeric:tabular-nums}
+#telMsg{font-size:13px;color:var(--mut)}
+.flag{position:absolute;top:6px;width:6px;height:10px;margin-left:-3px;border-radius:2px;pointer-events:none}
+.flag.brake{background:#f5a524}.flag.jolt{background:#ff5a5f;top:30px}
+#moments{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-top:12px}
+#moments h4{margin:0 0 6px;font-size:15px}#mList{display:grid;gap:2px;max-height:260px;overflow:auto}
+.mo{display:flex;gap:10px;align-items:center;text-align:left;width:100%;min-height:40px;padding:6px 8px;border:0;border-radius:8px;background:none;cursor:pointer;font-size:14px}
+.mo:hover{background:var(--hi)}.mo i{width:10px;height:10px;border-radius:3px;flex:none}.mo.brake i{background:#f5a524}.mo.jolt i{background:#ff5a5f}
+.mo b{font-variant-numeric:tabular-nums;min-width:64px}.mo span{color:var(--sub)}
+.ev small.fl{color:var(--amber)}
+#scan{margin-top:10px;width:100%;min-height:40px}
+#mapWrap{position:relative}#map{height:300px;border-radius:12px;border:1px solid var(--line);background:var(--panel)}
+#mapNote{font-size:13px;color:var(--mut);margin-top:6px}
+#map.inv .leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) brightness(.85) contrast(.9)}
+.leaflet-container{background:var(--panel);font:13px Barlow,system-ui,sans-serif}
+#hud,#moments{grid-column:1}#moments{margin-top:0}#mapWrap{grid-column:2;grid-row:1/span 2}
+@media(max-width:800px){#drive{grid-template-columns:1fr}#hud,#moments,#mapWrap{grid-column:auto;grid-row:auto}}
+@media(max-width:900px){main{grid-template-columns:1fr}aside{border-left:0;border-top:1px solid var(--line);max-height:none;position:static}}
+@media(max-width:700px){#empty{grid-template-columns:1fr}#empty svg{max-height:260px;order:-1}#clock{font-size:18px}.keys{display:none}}
+@media(max-width:600px){#cams:not(.focus){--c:2!important}}
+.leaflet-pane,.leaflet-tile,.leaflet-marker-icon,.leaflet-marker-shadow,.leaflet-tile-container,.leaflet-pane > svg,.leaflet-pane > canvas,.leaflet-zoom-box,.leaflet-image-layer,.leaflet-layer {position: absolute;left: 0;top: 0;}.leaflet-container {overflow: hidden;}.leaflet-tile,.leaflet-marker-icon,.leaflet-marker-shadow {-webkit-user-select: none;-moz-user-select: none;user-select: none;-webkit-user-drag: none;}.leaflet-tile::selection {background: transparent;}.leaflet-safari .leaflet-tile {image-rendering: -webkit-optimize-contrast;}.leaflet-safari .leaflet-tile-container {width: 1600px;height: 1600px;-webkit-transform-origin: 0 0;}.leaflet-marker-icon,.leaflet-marker-shadow {display: block;}.leaflet-container .leaflet-overlay-pane svg {max-width: none !important;max-height: none !important;}.leaflet-container .leaflet-marker-pane img,.leaflet-container .leaflet-shadow-pane img,.leaflet-container .leaflet-tile-pane img,.leaflet-container img.leaflet-image-layer,.leaflet-container .leaflet-tile {max-width: none !important;max-height: none !important;width: auto;padding: 0;}.leaflet-container img.leaflet-tile {mix-blend-mode: plus-lighter;}.leaflet-container.leaflet-touch-zoom {-ms-touch-action: pan-x pan-y;touch-action: pan-x pan-y;}.leaflet-container.leaflet-touch-drag {-ms-touch-action: pinch-zoom;touch-action: none;touch-action: pinch-zoom;}.leaflet-container.leaflet-touch-drag.leaflet-touch-zoom {-ms-touch-action: none;touch-action: none;}.leaflet-container {-webkit-tap-highlight-color: transparent;}.leaflet-container a {-webkit-tap-highlight-color: rgba(51, 181, 229, 0.4);}.leaflet-tile {filter: inherit;visibility: hidden;}.leaflet-tile-loaded {visibility: inherit;}.leaflet-zoom-box {width: 0;height: 0;-moz-box-sizing: border-box;box-sizing: border-box;z-index: 800;}.leaflet-overlay-pane svg {-moz-user-select: none;}.leaflet-pane         { z-index: 400; }.leaflet-tile-pane    { z-index: 200; }.leaflet-overlay-pane { z-index: 400; }.leaflet-shadow-pane  { z-index: 500; }.leaflet-marker-pane  { z-index: 600; }.leaflet-tooltip-pane   { z-index: 650; }.leaflet-popup-pane   { z-index: 700; }.leaflet-map-pane canvas { z-index: 100; }.leaflet-map-pane svg    { z-index: 200; }.leaflet-vml-shape {width: 1px;height: 1px;}.lvml {behavior: url(#default#VML);display: inline-block;position: absolute;}.leaflet-control {position: relative;z-index: 800;pointer-events: visiblePainted;pointer-events: auto;}.leaflet-top,.leaflet-bottom {position: absolute;z-index: 1000;pointer-events: none;}.leaflet-top {top: 0;}.leaflet-right {right: 0;}.leaflet-bottom {bottom: 0;}.leaflet-left {left: 0;}.leaflet-control {float: left;clear: both;}.leaflet-right .leaflet-control {float: right;}.leaflet-top .leaflet-control {margin-top: 10px;}.leaflet-bottom .leaflet-control {margin-bottom: 10px;}.leaflet-left .leaflet-control {margin-left: 10px;}.leaflet-right .leaflet-control {margin-right: 10px;}.leaflet-fade-anim .leaflet-popup {opacity: 0;-webkit-transition: opacity 0.2s linear;-moz-transition: opacity 0.2s linear;transition: opacity 0.2s linear;}.leaflet-fade-anim .leaflet-map-pane .leaflet-popup {opacity: 1;}.leaflet-zoom-animated {-webkit-transform-origin: 0 0;-ms-transform-origin: 0 0;transform-origin: 0 0;}svg.leaflet-zoom-animated {will-change: transform;}.leaflet-zoom-anim .leaflet-zoom-animated {-webkit-transition: -webkit-transform 0.25s cubic-bezier(0,0,0.25,1);-moz-transition:    -moz-transform 0.25s cubic-bezier(0,0,0.25,1);transition:         transform 0.25s cubic-bezier(0,0,0.25,1);}.leaflet-zoom-anim .leaflet-tile,.leaflet-pan-anim .leaflet-tile {-webkit-transition: none;-moz-transition: none;transition: none;}.leaflet-zoom-anim .leaflet-zoom-hide {visibility: hidden;}.leaflet-interactive {cursor: pointer;}.leaflet-grab {cursor: -webkit-grab;cursor:    -moz-grab;cursor:         grab;}.leaflet-crosshair,.leaflet-crosshair .leaflet-interactive {cursor: crosshair;}.leaflet-popup-pane,.leaflet-control {cursor: auto;}.leaflet-dragging .leaflet-grab,.leaflet-dragging .leaflet-grab .leaflet-interactive,.leaflet-dragging .leaflet-marker-draggable {cursor: move;cursor: -webkit-grabbing;cursor:    -moz-grabbing;cursor:         grabbing;}.leaflet-marker-icon,.leaflet-marker-shadow,.leaflet-image-layer,.leaflet-pane > svg path,.leaflet-tile-container {pointer-events: none;}.leaflet-marker-icon.leaflet-interactive,.leaflet-image-layer.leaflet-interactive,.leaflet-pane > svg path.leaflet-interactive,svg.leaflet-image-layer.leaflet-interactive path {pointer-events: visiblePainted;pointer-events: auto;}.leaflet-container {background: #ddd;outline-offset: 1px;}.leaflet-container a {color: #0078A8;}.leaflet-zoom-box {border: 2px dotted #38f;background: rgba(255,255,255,0.5);}.leaflet-container {font-family: "Helvetica Neue", Arial, Helvetica, sans-serif;font-size: 12px;font-size: 0.75rem;line-height: 1.5;}.leaflet-bar {box-shadow: 0 1px 5px rgba(0,0,0,0.65);border-radius: 4px;}.leaflet-bar a {background-color: #fff;border-bottom: 1px solid #ccc;width: 26px;height: 26px;line-height: 26px;display: block;text-align: center;text-decoration: none;color: black;}.leaflet-bar a,.leaflet-control-layers-toggle {background-position: 50% 50%;background-repeat: no-repeat;display: block;}.leaflet-bar a:hover,.leaflet-bar a:focus {background-color: #f4f4f4;}.leaflet-bar a:first-child {border-top-left-radius: 4px;border-top-right-radius: 4px;}.leaflet-bar a:last-child {border-bottom-left-radius: 4px;border-bottom-right-radius: 4px;border-bottom: none;}.leaflet-bar a.leaflet-disabled {cursor: default;background-color: #f4f4f4;color: #bbb;}.leaflet-touch .leaflet-bar a {width: 30px;height: 30px;line-height: 30px;}.leaflet-touch .leaflet-bar a:first-child {border-top-left-radius: 2px;border-top-right-radius: 2px;}.leaflet-touch .leaflet-bar a:last-child {border-bottom-left-radius: 2px;border-bottom-right-radius: 2px;}.leaflet-control-zoom-in,.leaflet-control-zoom-out {font: bold 18px 'Lucida Console', Monaco, monospace;text-indent: 1px;}.leaflet-touch .leaflet-control-zoom-in, .leaflet-touch .leaflet-control-zoom-out  {font-size: 22px;}.leaflet-control-layers {box-shadow: 0 1px 5px rgba(0,0,0,0.4);background: #fff;border-radius: 5px;}.leaflet-control-layers-toggle {background-image: url(images/layers.png);width: 36px;height: 36px;}.leaflet-retina .leaflet-control-layers-toggle {background-image: url(images/layers-2x.png);background-size: 26px 26px;}.leaflet-touch .leaflet-control-layers-toggle {width: 44px;height: 44px;}.leaflet-control-layers .leaflet-control-layers-list,.leaflet-control-layers-expanded .leaflet-control-layers-toggle {display: none;}.leaflet-control-layers-expanded .leaflet-control-layers-list {display: block;position: relative;}.leaflet-control-layers-expanded {padding: 6px 10px 6px 6px;color: #333;background: #fff;}.leaflet-control-layers-scrollbar {overflow-y: scroll;overflow-x: hidden;padding-right: 5px;}.leaflet-control-layers-selector {margin-top: 2px;position: relative;top: 1px;}.leaflet-control-layers label {display: block;font-size: 13px;font-size: 1.08333em;}.leaflet-control-layers-separator {height: 0;border-top: 1px solid #ddd;margin: 5px -10px 5px -6px;}.leaflet-default-icon-path {background-image: url(images/marker-icon.png);}.leaflet-container .leaflet-control-attribution {background: #fff;background: rgba(255, 255, 255, 0.8);margin: 0;}.leaflet-control-attribution,.leaflet-control-scale-line {padding: 0 5px;color: #333;line-height: 1.4;}.leaflet-control-attribution a {text-decoration: none;}.leaflet-control-attribution a:hover,.leaflet-control-attribution a:focus {text-decoration: underline;}.leaflet-attribution-flag {display: inline !important;vertical-align: baseline !important;width: 1em;height: 0.6669em;}.leaflet-left .leaflet-control-scale {margin-left: 5px;}.leaflet-bottom .leaflet-control-scale {margin-bottom: 5px;}.leaflet-control-scale-line {border: 2px solid #777;border-top: none;line-height: 1.1;padding: 2px 5px 1px;white-space: nowrap;-moz-box-sizing: border-box;box-sizing: border-box;background: rgba(255, 255, 255, 0.8);text-shadow: 1px 1px #fff;}.leaflet-control-scale-line:not(:first-child) {border-top: 2px solid #777;border-bottom: none;margin-top: -2px;}.leaflet-control-scale-line:not(:first-child):not(:last-child) {border-bottom: 2px solid #777;}.leaflet-touch .leaflet-control-attribution,.leaflet-touch .leaflet-control-layers,.leaflet-touch .leaflet-bar {box-shadow: none;}.leaflet-touch .leaflet-control-layers,.leaflet-touch .leaflet-bar {border: 2px solid rgba(0,0,0,0.2);background-clip: padding-box;}.leaflet-popup {position: absolute;text-align: center;margin-bottom: 20px;}.leaflet-popup-content-wrapper {padding: 1px;text-align: left;border-radius: 12px;}.leaflet-popup-content {margin: 13px 24px 13px 20px;line-height: 1.3;font-size: 13px;font-size: 1.08333em;min-height: 1px;}.leaflet-popup-content p {margin: 17px 0;margin: 1.3em 0;}.leaflet-popup-tip-container {width: 40px;height: 20px;position: absolute;left: 50%;margin-top: -1px;margin-left: -20px;overflow: hidden;pointer-events: none;}.leaflet-popup-tip {width: 17px;height: 17px;padding: 1px;margin: -10px auto 0;pointer-events: auto;-webkit-transform: rotate(45deg);-moz-transform: rotate(45deg);-ms-transform: rotate(45deg);transform: rotate(45deg);}.leaflet-popup-content-wrapper,.leaflet-popup-tip {background: white;color: #333;box-shadow: 0 3px 14px rgba(0,0,0,0.4);}.leaflet-container a.leaflet-popup-close-button {position: absolute;top: 0;right: 0;border: none;text-align: center;width: 24px;height: 24px;font: 16px/24px Tahoma, Verdana, sans-serif;color: #757575;text-decoration: none;background: transparent;}.leaflet-container a.leaflet-popup-close-button:hover,.leaflet-container a.leaflet-popup-close-button:focus {color: #585858;}.leaflet-popup-scrolled {overflow: auto;}.leaflet-oldie .leaflet-popup-content-wrapper {-ms-zoom: 1;}.leaflet-oldie .leaflet-popup-tip {width: 24px;margin: 0 auto;-ms-filter: "progid:DXImageTransform.Microsoft.Matrix(M11=0.70710678, M12=0.70710678, M21=-0.70710678, M22=0.70710678)";filter: progid:DXImageTransform.Microsoft.Matrix(M11=0.70710678, M12=0.70710678, M21=-0.70710678, M22=0.70710678);}.leaflet-oldie .leaflet-control-zoom,.leaflet-oldie .leaflet-control-layers,.leaflet-oldie .leaflet-popup-content-wrapper,.leaflet-oldie .leaflet-popup-tip {border: 1px solid #999;}.leaflet-div-icon {background: #fff;border: 1px solid #666;}.leaflet-tooltip {position: absolute;padding: 6px;background-color: #fff;border: 1px solid #fff;border-radius: 3px;color: #222;white-space: nowrap;-webkit-user-select: none;-moz-user-select: none;-ms-user-select: none;user-select: none;pointer-events: none;box-shadow: 0 1px 3px rgba(0,0,0,0.4);}.leaflet-tooltip.leaflet-interactive {cursor: pointer;pointer-events: auto;}.leaflet-tooltip-top:before,.leaflet-tooltip-bottom:before,.leaflet-tooltip-left:before,.leaflet-tooltip-right:before {position: absolute;pointer-events: none;border: 6px solid transparent;background: transparent;content: "";}.leaflet-tooltip-bottom {margin-top: 6px;}.leaflet-tooltip-top {margin-top: -6px;}.leaflet-tooltip-bottom:before,.leaflet-tooltip-top:before {left: 50%;margin-left: -6px;}.leaflet-tooltip-top:before {bottom: 0;margin-bottom: -12px;border-top-color: #fff;}.leaflet-tooltip-bottom:before {top: 0;margin-top: -12px;margin-left: -6px;border-bottom-color: #fff;}.leaflet-tooltip-left {margin-left: -6px;}.leaflet-tooltip-right {margin-left: 6px;}.leaflet-tooltip-left:before,.leaflet-tooltip-right:before {top: 50%;margin-top: -6px;}.leaflet-tooltip-left:before {right: 0;margin-right: -12px;border-left-color: #fff;}.leaflet-tooltip-right:before {left: 0;margin-left: -12px;border-right-color: #fff;}@media print {.leaflet-control {-webkit-print-color-adjust: exact;print-color-adjust: exact;}}
+</style></head><body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false"><filter id="tcb1" color-interpolation-filters="sRGB"><feComponentTransfer><feFuncR type="table" tableValues="0.0 0.1531 0.249 0.3297 0.4016 0.4674 0.5284 0.5857 0.6399 0.6914 0.7406 0.7878 0.8332 0.877 0.9193 0.9603 1"/><feFuncG type="table" tableValues="0.0 0.1531 0.249 0.3297 0.4016 0.4674 0.5284 0.5857 0.6399 0.6914 0.7406 0.7878 0.8332 0.877 0.9193 0.9603 1"/><feFuncB type="table" tableValues="0.0 0.1531 0.249 0.3297 0.4016 0.4674 0.5284 0.5857 0.6399 0.6914 0.7406 0.7878 0.8332 0.877 0.9193 0.9603 1"/></feComponentTransfer></filter><filter id="tcb2" color-interpolation-filters="sRGB"><feComponentTransfer><feFuncR type="table" tableValues="0.0 0.3023 0.4155 0.4982 0.5652 0.6224 0.6725 0.7175 0.7584 0.7959 0.8307 0.8632 0.8937 0.9224 0.9496 0.9754 1"/><feFuncG type="table" tableValues="0.0 0.3023 0.4155 0.4982 0.5652 0.6224 0.6725 0.7175 0.7584 0.7959 0.8307 0.8632 0.8937 0.9224 0.9496 0.9754 1"/><feFuncB type="table" tableValues="0.0 0.3023 0.4155 0.4982 0.5652 0.6224 0.6725 0.7175 0.7584 0.7959 0.8307 0.8632 0.8937 0.9224 0.9496 0.9754 1"/></feComponentTransfer></filter><filter id="tcb3" color-interpolation-filters="sRGB"><feComponentTransfer><feFuncR type="table" tableValues="0.0 0.4668 0.5738 0.6446 0.6986 0.7426 0.7798 0.8123 0.8411 0.867 0.8905 0.9122 0.9322 0.9508 0.9682 0.9846 1"/><feFuncG type="table" tableValues="0.0 0.4668 0.5738 0.6446 0.6986 0.7426 0.7798 0.8123 0.8411 0.867 0.8905 0.9122 0.9322 0.9508 0.9682 0.9846 1"/><feFuncB type="table" tableValues="0.0 0.4668 0.5738 0.6446 0.6986 0.7426 0.7798 0.8123 0.8411 0.867 0.8905 0.9122 0.9322 0.9508 0.9682 0.9846 1"/></feComponentTransfer></filter></svg>
+<header>
+  <h1><span class="dot"></span>TeslaCam PH</h1>
+  <span id="status">Nothing loaded</span>
+  <button class="btn" data-open="dir">Open folder</button>
+  <button class="btn" data-open="files">Pick clips</button>
+  <select class="btn" id="theme" aria-label="Theme"><option value="auto">Theme: Auto</option><option value="light">Light</option><option value="dark">Dark</option></select>
+  <button class="btn pri" id="bInstall" hidden>Install as app</button>
+</header>
+<section id="empty">
+  <div>
+    <h2>Watch your dashcam and Sentry clips, every camera in sync</h2>
+    <p>Plug in the USB drive from your Tesla, then open its <b>TeslaCam</b> folder, or drag it onto this page. Footage is read straight from the drive and never leaves this device.</p>
+    <div class="row"><button class="btn pri" data-open="dir">Open TeslaCam folder</button><button class="btn" data-open="files">Pick clip files</button></div>
+    <p id="msg" hidden></p>
+    <ul>
+      <li>Reads RecentClips, SavedClips and SentryClips, with event location and trigger reason</li>
+      <li>Handles 4-camera and 6-camera (pillar) cars. Tesla saves video in one-minute pieces; they're joined so each event plays as one continuous video, however long</li>
+      <li>On iPhone or iPad, use Pick clip files and select the .mp4 files from one event</li>
+    </ul>
+    <p class="indep">Made by <a href="https://github.com/jerometan1" target="_blank" rel="noopener">Jerome Tan</a> · Built with <a href="https://claude.ai" target="_blank" rel="noopener">Claude</a><br>TeslaCam PH is an independent project and is not affiliated with Tesla, Inc.</p>
+  </div>
+  <svg viewBox="0 0 400 440" aria-hidden="true">
+    <defs>
+      <linearGradient id="cone" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#e5383b" stop-opacity=".38"/><stop offset="1" stop-color="#e5383b" stop-opacity=".04"/></linearGradient>
+      <linearGradient id="paint" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#3a3f47"/><stop offset=".22" stop-color="#5b616b"/><stop offset=".5" stop-color="#6a717c"/><stop offset=".78" stop-color="#5b616b"/><stop offset="1" stop-color="#3a3f47"/></linearGradient>
+      <linearGradient id="glass" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0d1118"/><stop offset=".5" stop-color="#18202b"/><stop offset="1" stop-color="#0d1118"/></linearGradient>
+      <linearGradient id="sheen" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".22"/><stop offset=".5" stop-color="#fff" stop-opacity="0"/></linearGradient>
+    </defs>
+    <!-- camera fields of view: fade from each camera outward; soft edges -->
+    <defs><radialGradient id="cf" gradientUnits="userSpaceOnUse" cx="200" cy="150" r="150"><stop offset="0" stop-color="#e5383b" stop-opacity=".55"/><stop offset=".45" stop-color="#e5383b" stop-opacity=".2"/><stop offset="1" stop-color="#e5383b" stop-opacity="0"/></radialGradient><radialGradient id="cr" gradientUnits="userSpaceOnUse" cx="200" cy="340" r="100"><stop offset="0" stop-color="#e5383b" stop-opacity=".55"/><stop offset=".45" stop-color="#e5383b" stop-opacity=".2"/><stop offset="1" stop-color="#e5383b" stop-opacity="0"/></radialGradient><radialGradient id="cpl" gradientUnits="userSpaceOnUse" cx="161" cy="215" r="150"><stop offset="0" stop-color="#e5383b" stop-opacity=".55"/><stop offset=".45" stop-color="#e5383b" stop-opacity=".2"/><stop offset="1" stop-color="#e5383b" stop-opacity="0"/></radialGradient><radialGradient id="cpr" gradientUnits="userSpaceOnUse" cx="239" cy="215" r="150"><stop offset="0" stop-color="#e5383b" stop-opacity=".55"/><stop offset=".45" stop-color="#e5383b" stop-opacity=".2"/><stop offset="1" stop-color="#e5383b" stop-opacity="0"/></radialGradient><radialGradient id="crl" gradientUnits="userSpaceOnUse" cx="149" cy="146" r="235"><stop offset="0" stop-color="#e5383b" stop-opacity=".55"/><stop offset=".45" stop-color="#e5383b" stop-opacity=".2"/><stop offset="1" stop-color="#e5383b" stop-opacity="0"/></radialGradient><radialGradient id="crr" gradientUnits="userSpaceOnUse" cx="251" cy="146" r="235"><stop offset="0" stop-color="#e5383b" stop-opacity=".55"/><stop offset=".45" stop-color="#e5383b" stop-opacity=".2"/><stop offset="1" stop-color="#e5383b" stop-opacity="0"/></radialGradient><filter id="soft" x="-10%" y="-10%" width="120%" height="120%"><feGaussianBlur stdDeviation="2.2"/></filter></defs>
+    <g filter="url(#soft)"><path d="M200 150 L122 8 L278 8Z" fill="url(#cf)"/><path d="M200 340 L152 434 L248 434Z" fill="url(#cr)"/><path d="M161 215 L24 96 L20 196Z" fill="url(#cpl)"/><path d="M239 215 L376 96 L380 196Z" fill="url(#cpr)"/><path d="M149 146 L30 318 L78 366Z" fill="url(#crl)"/><path d="M251 146 L370 318 L322 366Z" fill="url(#crr)"/></g>
+    <g transform="translate(200 0) scale(.86 1) translate(-200 0)">
+    <!-- tyres just visible past the body -->
+    <g fill="#111317"><rect x="134" y="112" width="10" height="44" rx="4"/><rect x="256" y="112" width="10" height="44" rx="4"/><rect x="134" y="272" width="10" height="44" rx="4"/><rect x="256" y="272" width="10" height="44" rx="4"/></g>
+    <!-- body -->
+    <path d="M200 88 C233 88 253 97 259 117 C264 134 264 160 262 190 C260 225 260 255 263 288 C265 313 259 333 245 341 C231 347 216 349 200 349 C184 349 169 347 155 341 C141 333 135 313 137 288 C140 255 140 225 138 190 C136 160 136 134 141 117 C147 97 167 88 200 88Z" fill="url(#paint)" stroke="#2a2e34" stroke-width="2"/>
+    <!-- mirrors -->
+    <ellipse cx="268" cy="168" rx="10" ry="5" fill="#4a5059" transform="rotate(-18 268 168)"/><ellipse cx="132" cy="168" rx="10" ry="5" fill="#4a5059" transform="rotate(18 132 168)"/>
+    <!-- headlights and rear light bar -->
+    <path d="M152 106 C160 98 172 95 182 95" stroke="#e9eef6" stroke-width="3.5" stroke-linecap="round" fill="none"/><path d="M248 106 C240 98 228 95 218 95" stroke="#e9eef6" stroke-width="3.5" stroke-linecap="round" fill="none"/>
+    <path d="M152 337 C170 343 230 343 248 337" stroke="#e5383b" stroke-width="3.5" stroke-linecap="round" fill="none"/>
+    <!-- hood and trunk shut lines -->
+    <path d="M160 140 C185 132 215 132 240 140" stroke="#2f343b" stroke-width="1.5" fill="none"/><path d="M162 318 C185 324 215 324 238 318" stroke="#2f343b" stroke-width="1.5" fill="none"/>
+    <!-- one-piece glass roof -->
+    <path d="M200 148 C229 148 245 154 247 168 L247 292 C246 304 228 311 200 311 C172 311 154 304 153 292 L153 168 C155 154 171 148 200 148Z" fill="url(#glass)" stroke="#2a2e34" stroke-width="1.5"/>
+    <path d="M200 148 C229 148 245 154 247 168 L247 210 C220 196 178 196 153 210 L153 168 C155 154 171 148 200 148Z" fill="url(#sheen)"/>
+    <!-- door seams -->
+    <path d="M140 222 H153 M247 222 H260" stroke="#2f343b" stroke-width="1.5"/>
+    <!-- cameras -->
+    <g fill="#fff" stroke="#e5383b" stroke-width="2"><circle cx="200" cy="150" r="5"/><circle cx="200" cy="340" r="5"/><circle cx="155" cy="215" r="4.5"/><circle cx="245" cy="215" r="4.5"/><circle cx="141" cy="146" r="4.5"/><circle cx="259" cy="146" r="4.5"/></g>
+    </g>
+  </svg>
+</section>
+<main>
+  <section id="stage">
+    <div id="info"></div>
+    <div id="cams" class="focus"></div>
+    <div id="tl" role="slider" aria-label="Event timeline" tabindex="0"><div class="rail"><div id="fill"></div></div><div id="ticks"></div><div id="mark" title="Event trigger"></div><div id="knob"></div></div>
+    <div class="bar">
+      <button class="btn ic pri" id="bPlay" aria-label="Play"><svg width="18" height="18" viewBox="0 0 18 18"><path id="pIcon" fill="currentColor" d="M4 2l12 7-12 7z"/></svg></button>
+      <button class="btn" id="bBack" title="Back 10 seconds">−10s</button>
+      <button class="btn" id="bFwd" title="Forward 10 seconds">+10s</button>
+      <button class="btn ic" id="bPrevF" title="Previous frame" aria-label="Previous frame">‹</button>
+      <button class="btn ic" id="bNextF" title="Next frame" aria-label="Next frame">›</button>
+      <span id="clock">--:--:--</span><span id="elapsed"></span>
+      <select class="btn" id="bright" aria-label="Shadow lift"><option value="0">Light: normal</option><option value="1">Brilliance</option><option value="2">Night</option><option value="3">Night max</option></select>
+      <select class="btn" id="speed" aria-label="Playback speed"><option value=".25">0.25×</option><option value=".5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option></select>
+      <a class="btn" id="bLoc" target="_blank" rel="noopener" hidden><svg width="14" height="18" viewBox="0 0 14 18" aria-hidden="true"><path fill="currentColor" d="M7 0a7 7 0 0 0-7 7c0 5 7 11 7 11s7-6 7-11a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 7 4.5a2.5 2.5 0 0 1 0 5z"/></svg>Location</a>
+      <button class="btn" id="bLayout" aria-pressed="false">Grid</button>
+      <button class="btn" id="bMirror" aria-pressed="false" title="Mirror rear-facing cameras">Mirror</button>
+      <button class="btn" id="bFull">Full screen</button>
+      <button class="btn" id="bSnap" hidden title="Save the current frame (S)">Snapshot</button>
+      <button class="btn" id="bMove" hidden title="Copy to another folder or NAS, check, then remove from the drive">Move to…</button>
+      <button class="btn" id="bCopy" hidden>Copy to Mac…</button>
+      <button class="btn del" id="bDel" hidden>Delete…</button>
+    </div>
+    <section id="drive" hidden>
+      <div id="hud" class="off">
+        <div class="spd live"><b id="hSpd">–</b><span>km/h</span></div>
+        <div class="hrow live"><span class="gears" id="hGear"><span>P</span><span>R</span><span>N</span><span>D</span></span>
+          <svg class="blk" id="hBlL" viewBox="0 0 22 22" aria-label="Left blinker"><path fill="currentColor" d="M2 11l9-8v5h9v6h-9v5z"/></svg>
+          <svg class="blk" id="hBlR" viewBox="0 0 22 22" aria-label="Right blinker"><path fill="currentColor" d="M20 11l-9-8v5H2v6h9v5z"/></svg>
+          <svg id="wheel" viewBox="0 0 26 26" aria-hidden="true"><circle cx="13" cy="13" r="11" fill="none" stroke="currentColor" stroke-width="2.5"/><path d="M2.5 13h21M13 13v10.5" stroke="currentColor" stroke-width="2.5"/><circle cx="13" cy="13" r="2.5" fill="currentColor"/></svg>
+          <span id="hSteer" class="chip2">0°</span></div>
+        <div class="hrow live"><span id="hAp" class="chip2">Autopilot off</span><span id="hBrk" class="chip2" hidden>Brake</span></div>
+        <div id="hGps" class="live">No GPS fix</div>
+        <div id="telMsg"></div>
+      </div>
+      <div id="moments" hidden><h4>Moments</h4><div id="mList"></div></div>
+      <div id="mapWrap" hidden><div id="map"></div><div id="mapNote">Route from the car's GPS. Click the map to jump to that point.</div></div>
+    </section>
+    <div class="keys">Space play/pause · ← → 5 s · , . frame step · ↑ ↓ previous/next event · B night view · S snapshot · click a camera to enlarge it, click again for the grid</div>
+  </section>
+  <aside><div id="store" hidden></div><div class="stick"><div id="filters"></div>
+    <div id="selBar" hidden><span id="selInfo">Nothing selected</span>
+      <div class="row"><button class="chip" data-s="all">All shown</button><button class="chip" data-s="old">Older than 7 days</button><button class="chip" data-s="none">Clear</button></div>
+      <div class="row"><button class="btn" id="sMove">Move to…</button><button class="btn" id="sCopy">Copy to Mac…</button><button class="btn del" id="sDel">Delete…</button></div><p id="selHint" hidden></p></div></div>
+    <div id="list"></div></aside>
+</main>
+<dialog id="dlg"><h3 id="dlgTitle">Delete this event?</h3><p id="dlgText"></p>
+  <div class="row"><button class="btn" id="dlgNo">Cancel</button><button class="btn danger" id="dlgYes">Move to Trash</button></div></dialog>
+<input type="file" id="fDir" webkitdirectory multiple hidden>
+<input type="file" id="fFiles" multiple accept=".mp4,video/mp4,.json,.png" hidden>
+<script>
+{
+const CAMS=['left_pillar','front','right_pillar','left_repeater','back','right_repeater'];
+const ORDER4=['front','back','left_repeater','right_repeater'];
+const LABEL={front:'Front',back:'Rear',left_repeater:'Left repeater',right_repeater:'Right repeater',left_pillar:'Left pillar',right_pillar:'Right pillar'};
+const RX=/(\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2})-([a-z0-9_]+)\.mp4$/i;
+const camLabel=c=>LABEL[c]||c.replace(/_/g,' ').replace(/^./,x=>x.toUpperCase());
+const TSDIR=/^\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}$/;
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const parseTs=s=>{const m=/(\d{4})-(\d{2})-(\d{2})[_T ](\d{2})[-:](\d{2})[-:](\d{2})/.exec(s||'');return m?new Date(+m[1],m[2]-1,+m[3],+m[4],+m[5],+m[6]):null};
+const fmtT=d=>d.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit',second:'2-digit'});
+const fmtD=d=>d.toLocaleDateString([],{weekday:'short',day:'numeric',month:'short',year:'numeric'});
+const fmtDur=s=>{s=Math.max(0,Math.floor(s));const h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60;return(h?h+':'+String(m).padStart(2,'0'):m)+':'+String(x).padStart(2,'0')};
+function reasonLabel(r){if(!r)return'';const m={sentry_aware_object_detection:'Sentry: object detected',user_interaction_honk:'Saved by honk',user_interaction_dashcam_icon_tapped:'Saved from dashcam icon',user_interaction_dashcam_panel_save:'Saved from dashcam panel',user_interaction_dashcam_launcher_action_tapped:'Saved from launcher'};
+  if(m[r])return m[r];if(/^sentry_aware_accel/.test(r))return'Sentry: bump or impact';if(/^sentry/.test(r))return'Sentry: '+r.replace(/^sentry_(aware_)?/,'').replace(/_/g,' ');if(/^user_interaction/.test(r))return'Saved manually';return r.replace(/_/g,' ')}
+
+let events=[],filter='All',ev=null,seg=0,playing=false,rate=1,layout='focus',mainCam='front',mirror=false,token=0,urls=[],thumbUrls=[],dragging=false,lastSeek=0;
+const camsEl=$('#cams'),tiles={},clock=$('#clock'),elapsed=$('#elapsed'),tl=$('#tl');
+
+function addTile(c){
+  const el=document.createElement('div');el.className='tile hid';
+  el.innerHTML=`<video muted playsinline preload="auto"></video><span class="lab">${esc(camLabel(c))}</span><div class="msg">No footage from this camera</div>`;
+  const v=el.querySelector('video');
+  el.onclick=()=>{if(layout==='focus'&&mainCam===c)layout='grid';else{layout='focus';mainCam=c}arrange()};
+  v.addEventListener('error',()=>{if(v.getAttribute('src')){tiles[c].bad=true;el.classList.add('none');el.querySelector('.msg').textContent="This clip is damaged or can't be played here";
+    if(ev&&playing){const m=tiles[master()].v;if(m!==v&&m.paused&&!m.ended)m.play().catch(()=>{})}}});
+  v.addEventListener('ended',()=>{if(!ev||c!==master())return;if(seg<ev.segs.length-1)load(seg+1,0);else pause()});
+  camsEl.append(el);tiles[c]={el,v};
+}
+CAMS.forEach(addTile);
+const ph=document.createElement('div');ph.className='tile ph';ph.hidden=true;ph.innerHTML='<span class="lab"></span>Enlarged above';camsEl.append(ph);
+const master=()=>{const s=ev.segs[seg],ok=c=>s.files[c]&&!(tiles[c]&&tiles[c].bad);return ok('front')?'front':(CAMS.find(ok)||(s.files.front?'front':CAMS.find(c=>s.files[c])))};
+const cur=()=>ev?ev.segs[seg].o+(tiles[master()].v.currentTime||0):0;
+
+function timing(e){let o=0;e.segs.forEach((s,i)=>{s.o=o;const nx=e.segs[i+1];let d=s.d||(nx?(nx.t-s.t)/1000:60);if(!s.d&&(d<1||d>75))d=60;s.len=d;o+=d});
+  e.total=o;e.mark=null;
+  if(e.evT){const i=e.segs.findLastIndex(s=>s.t<=e.evT);if(i>=0){const x=e.segs[i].o+(e.evT-e.segs[i].t)/1000;if(x>=0&&x<=o)e.mark=x}}}
+
+async function ingest(list){
+  pause();token++;telJob++;scanning=false;thQ.length=0;for(const u of thumbUrls)URL.revokeObjectURL(u);thumbUrls=[];
+  const dirs=new Map(),metaF=new Map(),thumbF=new Map();let n=0;
+  for(const {path,file} of list){
+    const p=path.replace(/\\/g,'/'),i=p.lastIndexOf('/'),dir=i<0?'':p.slice(0,i),name=p.slice(i+1),m=RX.exec(name);
+    if(m){n++;const cam=m[2].toLowerCase();if(!CAMS.includes(cam)){CAMS.push(cam);addTile(cam)}if(!dirs.has(dir))dirs.set(dir,[]);dirs.get(dir).push({t:parseTs(m[1]),cam,file,path:p})}
+    else if(name.toLowerCase()==='event.json')metaF.set(dir,file);
+    else if(name.toLowerCase()==='thumb.png')thumbF.set(dir,file);
+  }
+  const metas=new Map(await Promise.all([...metaF].map(async([d,f])=>{try{return[d,JSON.parse(await f.text())]}catch{return[d,null]}})));
+  const out=[];
+  for(const [dir,items] of dirs){
+    items.sort((a,b)=>a.t-b.t);const all=[];
+    // cameras of the same minute can be stamped a second or two apart: pair them up
+    for(const it of items){let s=null;for(let k=all.length-1;k>=0&&k>=all.length-3;k--){const x=all[k];if(Math.abs(it.t-x.t)<=3000&&!x.files[it.cam]){s=x;break}}if(!s){s={t:it.t,files:{},paths:{},d:0};all.push(s)}s.files[it.cam]=it.file;s.paths[it.cam]=it.path}
+    const leaf=dir.split('/').pop(),isEv=TSDIR.test(leaf);
+    const type=/sentryclips/i.test(dir)?'Sentry':/savedclips/i.test(dir)?'Saved':/recentclips/i.test(dir)?'Recent':'Clips';
+    let groups=[];
+    if(isEv)groups=[all];else{let c=[];for(const s of all){const p=c[c.length-1];if(p&&(s.t-p.t)/1000>90){groups.push(c);c=[]}c.push(s)}if(c.length)groups.push(c)}
+    const meta=isEv?metas.get(dir)||null:null;
+    for(const segs of groups){
+      const e={dir,isEv,metaFile:isEv?metaF.get(dir):null,type,segs,meta,thumb:isEv?thumbF.get(dir):null,cams:CAMS.filter(c=>segs.some(s=>s.files[c])),start:segs[0].t,evT:meta&&parseTs(meta.timestamp)};
+      timing(e);out.push(e);
+    }
+  }
+  events=out.sort((a,b)=>b.start-a.start);
+  if(!events.length){document.body.classList.remove('has');$('#status').textContent='No clips found';const m=$('#msg');m.hidden=false;m.textContent='No TeslaCam clips found there. Choose the TeslaCam folder itself, or RecentClips, SavedClips or SentryClips inside it.';return}
+  nFiles=n;sel.clear();selMode=false;document.body.classList.remove('sel');$('#status').textContent=`${events.length} event${events.length>1?'s':''} · ${n} files`;refreshDisk();
+  document.body.classList.add('has');filter='All';ev=null;renderList();select(events[0]);
+}
+
+// Thumbnails for clips without Tesla's thumb.png: grab a frame from the front camera, only for list rows in view
+const thQ=[],thV=document.createElement('video');thV.muted=true;thV.playsInline=true;thV.preload='auto';let thBusy=false;
+const io=new IntersectionObserver(es=>{for(const x of es){if(!x.isIntersecting)continue;io.unobserve(x.target);const e=events[+x.target.dataset.gen];if(e&&!e.thumbUrl&&!e.thTried){e.thTried=1;thQ.push(e);thRun()}}},{rootMargin:'300px'});
+async function thRun(){if(thBusy)return;thBusy=true;while(thQ.length){try{await makeThumb(thQ.shift())}catch{}}thBusy=false}
+function makeThumb(e){return new Promise(res=>{
+  const s=e.segs[0],f=s.files.front||Object.values(s.files)[0],u=URL.createObjectURL(f);let done=false;
+  const fin=()=>{if(done)return;done=true;clearTimeout(to);thV.onloadedmetadata=thV.onseeked=thV.onerror=null;thV.removeAttribute('src');thV.load();URL.revokeObjectURL(u);res()};
+  const to=setTimeout(fin,6000);thV.onerror=fin;
+  thV.onloadedmetadata=()=>{thV.currentTime=Math.min(1,(thV.duration||2)*0.3)};
+  thV.onseeked=()=>{try{const w=192,h=Math.round(w*(thV.videoHeight||3)/(thV.videoWidth||4)),c=document.createElement('canvas');c.width=w;c.height=h;c.getContext('2d').drawImage(thV,0,0,w,h);
+    c.toBlob(b=>{if(b){e.thumbUrl=URL.createObjectURL(b);thumbUrls.push(e.thumbUrl);const i=events.indexOf(e);for(const el of document.querySelectorAll(`.th[data-gen="${i}"]`))el.style.backgroundImage=`url('${e.thumbUrl}')`}fin()},'image/jpeg',0.75)}catch{fin()}};
+  thV.src=u})}
+
+// ---- Drive data: Tesla embeds speed, gear, steering, Autopilot and GPS in each frame (SEI, firmware 2025.44.25+) ----
+const GEAR=['P','D','R','N'],APL=['Autopilot off','Self-driving','Autosteer','Cruise (TACC)'];
+function box(dv,a,b,name){for(let p=a;p+8<=b;){let sz=dv.getUint32(p),h=8;const ty=String.fromCharCode(dv.getUint8(p+4),dv.getUint8(p+5),dv.getUint8(p+6),dv.getUint8(p+7));
+  if(sz===1){sz=dv.getUint32(p+8)*4294967296+dv.getUint32(p+12);h=16}else if(sz===0)sz=b-p;if(sz<h)return null;if(ty===name)return{s:p+h,e:p+sz};p+=sz}return null}
+function frameTimes(dv){try{const mo=box(dv,0,dv.byteLength,'moov'),tk=box(dv,mo.s,mo.e,'trak'),md=box(dv,tk.s,tk.e,'mdia'),hd=box(dv,md.s,md.e,'mdhd'),mi=box(dv,md.s,md.e,'minf'),sb=box(dv,mi.s,mi.e,'stbl'),st=box(dv,sb.s,sb.e,'stts');
+  const ts=dv.getUint8(hd.s)===1?dv.getUint32(hd.s+20):dv.getUint32(hd.s+12),out=[];let t=0,p=st.s+8;
+  for(let n=dv.getUint32(st.s+4);n-->0;p+=8){const c=dv.getUint32(p),d=dv.getUint32(p+4)/ts;for(let j=0;j<c;j++){out.push(t);t+=d}}return out}catch{return null}}
+function unEsc(b){const o=new Uint8Array(b.length);let n=0,z=0;for(const x of b){if(z>=2&&x===3){z=0;continue}o[n++]=x;z=x===0?z+1:0}return o.subarray(0,n)}
+function pb(b){const o={},dv=new DataView(b.buffer,b.byteOffset,b.byteLength);let i=0;
+  const vi=()=>{let r=0,m=1,x;do{x=b[i++];r+=(x&127)*m;m*=128}while(x&128&&i<b.length);return r};
+  while(i<b.length){const k=vi(),f=Math.floor(k/8),w=k%8;if(w===0)o[f]=vi();else if(w===1){o[f]=dv.getFloat64(i,true);i+=8}else if(w===5){o[f]=dv.getFloat32(i,true);i+=4}else if(w===2)i+=vi();else break}return o}
+async function readTel(file){
+  const buf=await file.arrayBuffer(),dv=new DataView(buf),u8=new Uint8Array(buf),md=box(dv,0,dv.byteLength,'mdat');if(!md)return{n:0};
+  const times=frameTimes(dv),pts=[];let pend=null,fi=-1;
+  for(let c=md.s;c+4<=md.e;){const len=dv.getUint32(c);c+=4;if(len<1||c+len>u8.length)break;const ty=u8[c]&31;
+    if(ty===6&&u8[c+1]===5){let i=c+3;while(i<c+len&&u8[i]===0x42)i++;if(i>c+3&&u8[i]===0x69){try{pend=pb(unEsc(u8.subarray(i+1,c+len-1)))}catch{}}}
+    else if(ty===1||ty===5){if(u8[c+1]&128){fi++;if(pend&&fi%2===0)pts.push({fi,t:times&&times[fi]!=null?times[fi]:null,sp:pend[4]||0,g:pend[2]||0,ap:pend[10]||0,st:pend[6]||0,bl:!!pend[7],br:!!pend[8],bk:!!pend[9],la:pend[11]||0,lo:pend[12]||0,hd:pend[13]||0,ax:pend[14]||0,ay:pend[15]||0,az:pend[16]||0});pend=null}}
+    c+=len}
+  const nf=fi+1;for(const p of pts)p.f=nf?p.fi/nf:0;return{n:pts.length,pts}}
+const tAt=(s,p)=>p.t!=null?p.t:p.f*(s.d||s.len);
+async function readSeg(e,s){
+  const cands=(e.telCam?[e.telCam]:['back','front',...e.cams]).filter((c,i,a)=>a.indexOf(c)===i&&s.files[c]).slice(0,e.telCam?1:2);
+  for(const c of cands){try{const r=await readTel(s.files[c]);if(r.n){e.telCam=e.telCam||c;return r}}catch{}}return{n:0}}
+const ensureTel=(e,s)=>s.telP||(s.telP=readSeg(e,s).then(r=>{s.tel=r;if(r.n)e.telAny=true;return r}));
+let telJob=0,lastP,locT=0,map=null,routeLine=null,carDot=null,mapFor=null,Lp=null;
+async function telRun(e){const my=++telJob,n=e.segs.length,order=[];for(let k=0;k<n;k++)order.push((seg+k)%n);let done=0,empty=0;
+  if(e.type==='Sentry'&&!e.telAny){e.telFinished=true;e.telSkipped=true;if(e===ev)telStatus(e);return}
+  for(const i of order){if(my!==telJob)return;const r=await ensureTel(e,e.segs[i]);done++;e.telDone=done;if(!r.n&&!e.telAny&&++empty>=3){e.telSkipped=true;break}if(e===ev){telStatus(e);if(e.telAny&&(i===seg||done%6===0))drawRoute(e)}}
+  e.telFinished=true;analyze(e);if(e===ev){telStatus(e);drawRoute(e);showFlags()}if(e.flags&&e.flags.length)renderList()}
+function telStatus(e){const m=$('#telMsg');
+  if(!e.telFinished)m.textContent=`Reading drive data… ${e.telDone||0} of ${e.segs.length} clips`;
+  else m.textContent=e.telAny?'':(e.type==='Sentry'?'Sentry clips are recorded while parked, so there is no drive data. The event location is on the Location button.':'No drive data in these clips. Tesla only records it on firmware 2025.44.25 or newer, and usually not while parked.')}
+function needLeaflet(){return Lp||(Lp=new Promise(r=>{if(window.L)return r(window.L);
+  const add=(src,next)=>{const sc=document.createElement('script');sc.src=src;sc.onload=()=>r(window.L||null);sc.onerror=next;document.head.append(sc)};
+  add('leaflet.js',()=>add('https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js',()=>r(null)))}))}
+let drawBusy=false,drawNext=null,retile=null;
+function drawRoute(e){drawNext=e;if(drawBusy)return;drawBusy=true;(async()=>{while(drawNext){const x=drawNext;drawNext=null;try{await drawRouteNow(x)}catch(err){console.warn(err)}}drawBusy=false})()}
+async function drawRouteNow(e){
+  const pts=[];for(const s of e.segs){if(!s.tel||!s.tel.n)continue;let last=-9;let lastP2=null;for(const p of s.tel.pts){if(!p.la&&!p.lo)continue;lastP2=p;const g=s.o+tAt(s,p);if(g-last<1)continue;last=g;pts.push([p.la,p.lo,g])}if(lastP2)pts.push([lastP2.la,lastP2.lo,s.o+tAt(s,lastP2)])}
+  e.route=pts;if(e!==ev)return;$('#mapWrap').hidden=pts.length<2;if(pts.length<2)return;
+  const L=await needLeaflet();if(e!==ev)return;if(!L){$('#mapWrap').hidden=true;return}
+  if(!map){map=L.map('map');
+    // CARTO dark map first (works from apps without a web address), OpenStreetMap as backup
+    const TL=()=>{const lt=document.documentElement.dataset.look==='light';return[[`https://{s}.basemaps.cartocdn.com/${lt?'light_all':'dark_all'}/{z}/{x}/{y}{r}.png`,{subdomains:'abcd',maxZoom:20,attribution:'&copy; OpenStreetMap contributors &copy; CARTO'},false],
+              ['https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; OpenStreetMap contributors'},!lt]]};
+    let ti=0,tl=null,ok=false;
+    const useTiles=()=>{if(tl)tl.remove();const [u,o,inv]=TL()[ti],me=L.tileLayer(u,o);tl=me;$('#map').classList.toggle('inv',inv);
+      me.on('tileload',()=>{ok=true}).on('tileerror',()=>{if(ok||tl!==me)return;if(ti<TL().length-1){ti++;useTiles()}else $('#mapNote').textContent="The street map can't load here, so the route is shown on its own. Click it to jump to that point."}).addTo(map)};
+    useTiles();retile=()=>{ti=0;ok=false;useTiles()};
+    map.on('click',x=>{const r=ev&&ev.route;if(!r||!r.length)return;let b=null,bd=1e9;for(const p of r){const d=(p[0]-x.latlng.lat)**2+(p[1]-x.latlng.lng)**2;if(d<bd){bd=d;b=p}}if(b)seek(b[2])})}
+  map.invalidateSize();const ll=pts.map(p=>[p[0],p[1]]);
+  if(mapFor!==e||(e.telFinished&&!e.fitAll)){mapFor=e;if(e.telFinished)e.fitAll=true;map.fitBounds(L.latLngBounds(ll),{padding:[24,24],maxZoom:17})}
+  if(routeLine)routeLine.remove();routeLine=L.polyline(ll,{color:'#e5383b',weight:4,opacity:.9}).addTo(map);
+  const here=carDot?carDot.getLatLng():ll[0];if(carDot)carDot.remove();
+  carDot=L.circleMarker(here,{radius:7,color:'#fff',weight:2,fillColor:'#e5383b',fillOpacity:1}).addTo(map)}
+function setLoc(lat,lon,title){const b=$('#bLoc');b.hidden=false;b.href=`https://www.google.com/maps?q=${lat.toFixed(6)},${lon.toFixed(6)}`;b.title=title}
+function baseLoc(){const m=(ev&&ev.meta)||{},la=Number(m.est_lat),lo=Number(m.est_lon);if(isFinite(la)&&isFinite(lo)&&(la||lo))setLoc(la,lo,m.city?'Event location: '+m.city:'Event location');else $('#bLoc').hidden=true}
+const compass=d=>['N','NE','E','SE','S','SW','W','NW'][Math.round(((d%360)+360)%360/45)%8];
+function hud(s,t){const tel=s.tel;let p=null;
+  if(tel&&tel.n){const a=tel.pts;if(tAt(s,a[0])<=t+0.1){let lo=0,hi=a.length-1;while(lo<hi){const m=(lo+hi+1)>>1;if(tAt(s,a[m])<=t)lo=m;else hi=m-1}p=a[lo]}}
+  if(p===lastP)return;lastP=p;$('#hud').classList.toggle('off',!p);
+  if(!p){$('#hSpd').textContent='–';$('#hGps').textContent=tel&&tel.n===0?'No drive data in this clip':'No GPS fix';baseLoc();return}
+  $('#hSpd').textContent=Math.round(p.sp*3.6);
+  const gi=['P','R','N','D'].indexOf(GEAR[p.g]||'P');$('#hGear').querySelectorAll('span').forEach((x,i)=>x.classList.toggle('on',i===gi));
+  $('#hBlL').classList.toggle('on',p.bl);$('#hBlR').classList.toggle('on',p.br);
+  $('#wheel').style.transform=`rotate(${p.st}deg)`;$('#hSteer').textContent=Math.round(p.st)+'°';
+  const ap=$('#hAp');ap.textContent=APL[p.ap]||'Autopilot off';ap.classList.toggle('ap',p.ap>0);$('#hBrk').hidden=!p.bk;$('#hBrk').classList.add('brk');
+  if(p.la||p.lo){$('#hGps').textContent=`${p.la.toFixed(5)}, ${p.lo.toFixed(5)} · heading ${compass(p.hd)}`;
+    if(carDot){carDot.setLatLng([p.la,p.lo]);if(map&&!map.getBounds().pad(-0.1).contains([p.la,p.lo]))map.panTo([p.la,p.lo],{animate:false})}setLoc(p.la,p.lo,'Where the car is at this moment')}
+  else{$('#hGps').textContent='No GPS fix';baseLoc()}}
+
+// ---- Delete (Mac app only: a web page can read picked files but cannot delete them) ----
+const NATIVE=window.webkit&&window.webkit.messageHandlers&&window.webkit.messageHandlers.teslacam;let srcDel=false;
+// Where file actions come from: the Mac app ('native'), Chrome/Edge folder access on a normal website ('fsa'),
+// zip download on other browsers ('zip'). None inside Claude (sandboxed frame).
+const TOP=(()=>{try{return window.self===window.top}catch{return false}})();
+const FSA=TOP&&!NATIVE&&typeof window.showDirectoryPicker==='function';
+let rootH=null,dirH=new Map();
+let CLD=null;  // Claude's downloads capability, when this page runs inside Claude
+const mode=()=>NATIVE?(srcDel?'native':null):(FSA&&rootH&&srcDel?'fsa':(TOP||CLD?'zip':null));
+const canSave=()=>!!(NATIVE||TOP||CLD);
+// One way to hand the viewer a file, wherever the page runs
+async function saveFile(name,blob){
+  try{
+    if(CLD){await CLD.save({filename:name,data:blob});return true}
+    if(NATIVE){const b64=await new Promise((r,j)=>{const fr=new FileReader();fr.onload=()=>r(String(fr.result).split(',')[1]);fr.onerror=j;fr.readAsDataURL(blob)});
+      const res=await NATIVE.postMessage({action:'saveFile',name,b64});return!!(res&&res.saved)}
+    if(TOP){const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30*60*1000);return true}
+  }catch(err){if(!(err&&err.code==='declined'))$('#status').textContent="Couldn't save: "+String(err&&(err.message||err.code)||err)}
+  return false}
+const canDel=()=>!!ev&&(mode()==='native'||mode()==='fsa');
+const canExp=()=>!!ev&&!!mode();
+const expLabel=()=>({native:'Copy to Mac…',fsa:'Export…',zip:'Download zip'})[mode()]||'Export';
+function ask(title,text,yes){return new Promise(r=>{const d=$('#dlg');$('#dlgTitle').textContent=title;$('#dlgText').textContent=text;$('#dlgYes').textContent=yes;
+  const done=v=>{$('#dlgYes').onclick=$('#dlgNo').onclick=d.oncancel=null;try{d.close()}catch{}r(v)};
+  $('#dlgYes').onclick=()=>done(true);$('#dlgNo').onclick=()=>done(false);d.oncancel=e=>{e.preventDefault();done(false)};d.showModal()})}
+function delPlan(e){const paths=[];let bytes=0,n=0;for(const s of e.segs)for(const c in s.files){bytes+=s.files[c].size;n++;if(!e.isEv)paths.push(s.paths[c])}if(e.isEv)paths.push(e.dir);return{paths,bytes,n}}
+const fmtSize=b=>b>=1e9?(b/1e9).toFixed(1)+' GB':Math.max(1,Math.round(b/1e6))+' MB';
+// ---- Manager: delete, copy to Mac, multi-select, storage overview ----
+let selMode=false,disk=null,nFiles=0;const sel=new Set();
+const plural=(n,w)=>`${n} ${w}${n===1?'':'s'}`;
+const evBytes=e=>e.bytes??(e.bytes=e.segs.reduce((a,s)=>a+Object.values(s.files).reduce((b,f)=>b+f.size,0),0));
+const shown=()=>events.filter(matchF);
+function releaseVideos(){pause();token++;telJob++;for(const c of CAMS){const v=tiles[c].v;if(v.getAttribute('src')){v.removeAttribute('src');v.load()}}}
+async function fsaDelete(paths){
+  try{if(await rootH.queryPermission({mode:'readwrite'})!=='granted'&&await rootH.requestPermission({mode:'readwrite'})!=='granted'){await ask('Permission needed','The browser needs permission to edit the TeslaCam folder before it can delete. Nothing was deleted.','OK');return null}}
+  catch(err){await ask("Couldn't delete",String(err&&err.message||err),'OK');return null}
+  const failed=[];for(const p of paths){const i=p.lastIndexOf('/'),par=dirH.get(p.slice(0,i));try{await par.removeEntry(p.slice(i+1),{recursive:true})}catch{failed.push(p)}}return failed}
+async function runDelete(paths,perm){if(mode()==='fsa')return fsaDelete(paths);try{const r=await NATIVE.postMessage({action:'delete',paths,permanent:perm});return(r&&r.failed)||[]}
+  catch(err){await ask("Couldn't delete",String(err&&err.message||err),'OK');return null}}
+async function delEvents(list){
+  if(!canDel()||!list.length)return;let bytes=0,n=0;const paths=[],owner=new Map();
+  for(const e of list){const d=delPlan(e);bytes+=d.bytes;n+=d.n;for(const p of d.paths){paths.push(p);owner.set(p,e)}}
+  const e0=list[0],one=list.length===1;
+  const ok=await ask(one?'Delete this event?':`Delete ${list.length} events?`,
+    (one?`${e0.type} · ${fmtD(e0.start)}, ${fmtT(e0.start)}. `:'')+(mode()==='fsa'?`${plural(n,'video file')} (${fmtSize(bytes)}) will be permanently deleted from the drive. This can't be undone; export first if you may need them.`:`${plural(n,'video file')} (${fmtSize(bytes)}) will be moved to the Trash. Empty the Trash afterwards to free the space on the drive.`),mode()==='fsa'?'Delete permanently':'Move to Trash');
+  if(!ok)return;
+  const cur=ev,hitCur=list.includes(cur);if(hitCur)releaseVideos();
+  let failed=await runDelete(paths,false);
+  if(failed&&failed.length&&mode()==='native'&&await ask("Couldn't move to the Trash",`${plural(failed.length,'item')} couldn't be moved to the Trash. This drive may not support it. Delete permanently? This can't be undone.`,'Delete permanently'))failed=await runDelete(failed,true);
+  if(failed===null)failed=paths;
+  const bad=new Set(failed.map(p=>owner.get(p))),gone=list.filter(e=>!bad.has(e)),idx=events.indexOf(cur);
+  for(const e of gone){events.splice(events.indexOf(e),1);sel.delete(e)}
+  $('#status').textContent=`Deleted ${plural(gone.length,'event')}`+(bad.size?` · ${bad.size} not deleted`:'')+` · ${plural(events.length,'event')} left`;
+  if(!events.length){ev=null;selMode=false;document.body.classList.remove('has','sel');renderStore();return}
+  renderList();if(hitCur)select(events.includes(cur)?cur:events[Math.min(Math.max(idx,0),events.length-1)]);
+  updSel();refreshDisk()}
+function dropEvents(gone,cur,hitCur,idx){
+  for(const e of gone){const i=events.indexOf(e);if(i>=0)events.splice(i,1);sel.delete(e)}
+  if(!events.length){ev=null;selMode=false;document.body.classList.remove('has','sel');renderStore();return}
+  renderList();if(hitCur)select(events.includes(cur)?cur:events[Math.min(Math.max(idx,0),events.length-1)]);
+  updSel();renderStore();refreshDisk()}
+// ---- Move: copy to a chosen folder (e.g. a NAS), check every file, then remove the originals ----
+async function moveEvents(list){
+  if(!canDel()||!list.length)return;const bytes=list.reduce((a,e)=>a+evBytes(e),0);
+  const ok=await ask(list.length===1?'Move this event?':`Move ${list.length} events?`,
+    `${fmtSize(bytes)} will be copied to a folder you choose, such as a NAS, keeping Tesla's folder layout. Each file is checked after copying, and only then removed from this drive. Anything that doesn't check out stays on the drive.`,'Choose folder…');
+  if(!ok)return;
+  const cur=ev,hitCur=list.includes(cur),idx=events.indexOf(cur),prev=$('#status').textContent;let gone=[];
+  if(mode()==='native'){
+    if(hitCur)releaseVideos();$('#status').textContent=`Moving ${plural(list.length,'event')} (${fmtSize(bytes)})…`;
+    let r;try{r=await NATIVE.postMessage({action:'move',items:list.map(e=>({paths:e.isEv?[e.dir]:delPlan(e).paths}))})}catch(err){await ask("Couldn't move",String(err&&err.message||err),'OK');if(hitCur)select(cur);$('#status').textContent=prev;return}
+    if(!r||r.cancelled){if(hitCur)select(cur);$('#status').textContent=prev;return}
+    const moved=new Set(r.moved||[]);gone=list.filter(e=>(e.isEv?[e.dir]:delPlan(e).paths).every(p=>moved.has(p)));
+    $('#status').textContent=`Moved ${plural(gone.length,'event')} to ${r.dest||'the chosen folder'}`+(gone.length<list.length?` · ${list.length-gone.length} stayed on the drive`:'');
+  }else{
+    try{if(await rootH.queryPermission({mode:'readwrite'})!=='granted'&&await rootH.requestPermission({mode:'readwrite'})!=='granted'){await ask('Permission needed','Moving removes files from the drive, so the browser needs permission to edit the TeslaCam folder. Nothing was moved.','OK');return}}catch{return}
+    let dest;try{dest=await window.showDirectoryPicker({id:'teslacam-export',mode:'readwrite',startIn:'videos'})}catch{return}
+    if(hitCur)releaseVideos();const dirs=new Map([['',dest]]);let k=0;const total=list.reduce((a,e)=>a+expFiles(e).length,0);
+    const dirFor=async rel=>{if(dirs.has(rel))return dirs.get(rel);const i=rel.lastIndexOf('/'),parent=await dirFor(i<0?'':rel.slice(0,i));const h=await parent.getDirectoryHandle(rel.slice(i+1),{create:true});dirs.set(rel,h);return h};
+    for(const e of list){let good=true;
+      for(const [rel,f] of expFiles(e)){k++;$('#status').textContent=`Moving… ${k} of ${total} files`;
+        try{const i=rel.lastIndexOf('/'),d=await dirFor(i<0?'':rel.slice(0,i)),fh=await d.getFileHandle(rel.slice(i+1),{create:true});
+          await f.stream().pipeTo(await fh.createWritable());if((await fh.getFile()).size!==f.size)good=false}catch{good=false}}
+      if(good){const failed=await fsaDelete(delPlan(e).paths);if(failed&&!failed.length)gone.push(e)}}
+    $('#status').textContent=`Moved ${plural(gone.length,'event')} to “${dest.name}”`+(gone.length<list.length?` · ${list.length-gone.length} stayed on the drive`:'');
+  }
+  dropEvents(gone,cur,hitCur,idx)}
+const stamp=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}_${String(d.getHours()).padStart(2,'0')}-${String(d.getMinutes()).padStart(2,'0')}-${String(d.getSeconds()).padStart(2,'0')}`;
+async function copyEvents(list){
+  if(!list.length||!mode())return;if(mode()==='fsa')return fsaExport(list);if(mode()==='zip')return zipExport(list);
+  const items=list.map(e=>({paths:e.isEv?[e.dir]:delPlan(e).paths,keepPath:true}));
+  const bytes=list.reduce((a,e)=>a+evBytes(e),0),prev=$('#status').textContent;
+  $('#status').textContent=`Choose where to copy ${plural(list.length,'event')} (${fmtSize(bytes)})…`;
+  let r;try{r=await NATIVE.postMessage({action:'copy',items,bytes})}catch(err){$('#status').textContent=prev;await ask("Couldn't copy",String(err&&err.message||err),'OK');return}
+  if(!r||r.cancelled){$('#status').textContent=prev;return}
+  const f=(r.failed||[]).length;$('#status').textContent=f?`Copied, but ${plural(f,'item')} failed`:`Copied ${plural(list.length,'event')} to ${r.dest||'your Mac'}`}
+// --- Chrome/Edge: open the folder with read access, ask for edit access only when deleting ---
+async function openFSA(){let h;try{h=await window.showDirectoryPicker({id:'teslacam',mode:'read'})}catch(e){if(e&&e.name!=='AbortError')fDir.click();return}
+  $('#status').textContent='Reading…';const out=[];dirH=new Map();
+  const walkH=async(d,path)=>{dirH.set(path,d);for await(const [name,ent] of d.entries()){if(ent.kind==='directory')await walkH(ent,path+'/'+name);else if(want(name)){try{out.push({path:path+'/'+name,file:await ent.getFile()})}catch{}}}};
+  try{await walkH(h,h.name)}catch(err){$('#status').textContent="Couldn't read that folder";return}
+  rootH=h;srcDel=true;ingest(out)}
+const expFiles=e=>{const out=[];for(const s of e.segs)for(const c in s.files)out.push([s.paths[c]||s.files[c].name,s.files[c]]);
+  if(e.metaFile)out.push([e.dir+'/event.json',e.metaFile]);if(e.thumb)out.push([e.dir+'/thumb.png',e.thumb]);return out};
+async function uniqueName(dir,base){let n=1,name=base;for(;;){try{await dir.getDirectoryHandle(name);n++;name=`${base} ${n}`}catch{return name}}}
+async function fsaExport(list){
+  let dest;try{dest=await window.showDirectoryPicker({id:'teslacam-export',mode:'readwrite',startIn:'videos'})}catch{return}
+  const files=list.flatMap(expFiles),dirs=new Map([['',dest]]);let k=0,bad=0;
+  const dirFor=async rel=>{if(dirs.has(rel))return dirs.get(rel);const i=rel.lastIndexOf('/'),parent=await dirFor(i<0?'':rel.slice(0,i));
+    const h=await parent.getDirectoryHandle(rel.slice(i+1),{create:true});dirs.set(rel,h);return h};
+  for(const [rel,f] of files){k++;$('#status').textContent=`Exporting ${k} of ${files.length} files…`;
+    try{const i=rel.lastIndexOf('/'),d=await dirFor(i<0?'':rel.slice(0,i)),fh=await d.getFileHandle(rel.slice(i+1),{create:true});await f.stream().pipeTo(await fh.createWritable())}catch{bad++}}
+  $('#status').textContent=bad?`Exported, but ${plural(bad,'file')} failed`:`Exported ${plural(list.length,'event')} to “${dest.name}”`}
+// --- Other browsers: one zip (stored, ZIP64) built from the files without loading them into memory ---
+const CRC_T=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0}return t})();
+async function crc32(file,tick){let c=0xFFFFFFFF;const r=file.stream().getReader();for(;;){const {done,value}=await r.read();if(done)break;for(let i=0;i<value.length;i++)c=CRC_T[(c^value[i])&255]^(c>>>8);tick(value.length)}return(c^0xFFFFFFFF)>>>0}
+function zipBlob(entries){// entries: [{name,file,crc}]
+  const enc=new TextEncoder(),parts=[],cd=[];let off=0;
+  const dos=ms=>{const d=new Date(ms);return[((d.getHours()<<11)|(d.getMinutes()<<5)|(d.getSeconds()>>1))&0xFFFF,(((d.getFullYear()-1980)<<9)|((d.getMonth()+1)<<5)|d.getDate())&0xFFFF]};
+  const u64=(v,x,o)=>{v.setUint32(o,x%4294967296,true);v.setUint32(o+4,Math.floor(x/4294967296),true)};
+  for(const e of entries){const nm=enc.encode(e.name),[tm,dt]=dos(e.file.lastModified||Date.now()),sz=e.file.size;
+    const lh=new DataView(new ArrayBuffer(30+nm.length+20));
+    [[0,0x04034b50,4],[4,45,2],[6,0x0800,2],[8,0,2],[10,tm,2],[12,dt,2],[14,e.crc,4],[18,0xFFFFFFFF,4],[22,0xFFFFFFFF,4],[26,nm.length,2],[28,20,2]].forEach(([o,x,n])=>n===4?lh.setUint32(o,x>>>0,true):lh.setUint16(o,x,true));
+    new Uint8Array(lh.buffer).set(nm,30);let q=30+nm.length;lh.setUint16(q,1,true);lh.setUint16(q+2,16,true);u64(lh,sz,q+4);u64(lh,sz,q+12);
+    const c=new DataView(new ArrayBuffer(46+nm.length+28));
+    [[0,0x02014b50,4],[4,45,2],[6,45,2],[8,0x0800,2],[10,0,2],[12,tm,2],[14,dt,2],[16,e.crc,4],[20,0xFFFFFFFF,4],[24,0xFFFFFFFF,4],[28,nm.length,2],[30,28,2],[32,0,2],[34,0,2],[36,0,2],[38,0,4],[42,0xFFFFFFFF,4]].forEach(([o,x,n])=>n===4?c.setUint32(o,x>>>0,true):c.setUint16(o,x,true));
+    new Uint8Array(c.buffer).set(nm,46);q=46+nm.length;c.setUint16(q,1,true);c.setUint16(q+2,24,true);u64(c,sz,q+4);u64(c,sz,q+12);u64(c,off,q+20);
+    parts.push(lh.buffer,e.file);cd.push(c.buffer);off+=lh.byteLength+sz}
+  const cdSize=cd.reduce((a,b)=>a+b.byteLength,0),n=entries.length,z=new DataView(new ArrayBuffer(56+20+22));
+  z.setUint32(0,0x06064b50,true);u64(z,44,4);z.setUint16(12,45,true);z.setUint16(14,45,true);u64(z,n,24);u64(z,n,32);u64(z,cdSize,40);u64(z,off,48);
+  z.setUint32(56,0x07064b50,true);u64(z,off+cdSize,64);z.setUint32(72,1,true);
+  z.setUint32(76,0x06054b50,true);z.setUint16(84,0xFFFF,true);z.setUint16(86,0xFFFF,true);z.setUint32(88,0xFFFFFFFF,true);z.setUint32(92,0xFFFFFFFF,true);
+  return new Blob([...parts,...cd,z.buffer],{type:'application/zip'})}
+async function zipExport(list){
+  const entries=list.flatMap(expFiles).map(([name,file])=>({name,file}));
+  const total=entries.reduce((a,x)=>a+x.file.size,0)||1;let done=0,last=0;
+  for(const x of entries){x.crc=await crc32(x.file,b=>{done+=b;const p=Math.floor(done/total*100);if(p!==last){last=p;$('#status').textContent=`Preparing zip… ${p}%`}})}
+  const name=(list.length===1?(list[0].isEv?`${list[0].type} ${list[0].dir.split('/').pop()}`:`${list[0].type} ${stamp(list[0].start)}`):`TeslaCam export ${stamp(new Date())}`)+'.zip';
+  $('#status').textContent=`Zip ready: ${plural(list.length,'event')} (${fmtSize(total)})`;
+  if(!await saveFile(name,zipBlob(entries)))$('#status').textContent=`Zip not saved`}
+async function refreshDisk(){disk=null;if(NATIVE&&srcDel){try{disk=await NATIVE.postMessage({action:'disk'})||null}catch{}}renderStore()}
+function renderStore(){const el=$('#store');if(!events.length){el.hidden=true;return}el.hidden=false;
+  const by={},col={Sentry:'#e5383b',Saved:'#3a7bd5',Recent:'#8d939c',Clips:'#c4c8ce'};
+  for(const e of events){const x=by[e.type]||(by[e.type]={n:0,b:0});x.n++;x.b+=evBytes(e)}
+  const used=Object.values(by).reduce((a,x)=>a+x.b,0),cap=disk&&disk.total?disk.total:(used||1),ks=Object.keys(by);
+  el.innerHTML=`<div class="sbar">${ks.map(k=>`<i style="width:${by[k].b/cap*100}%;background:${col[k]}"></i>`).join('')}</div>`
+    +`<div class="sline">${disk&&disk.total?`<b>${fmtSize(disk.free)} free</b> of ${fmtSize(disk.total)} on the drive`:`<b>${fmtSize(used)}</b> of footage`}</div>`
+    +`<div class="slegend">${ks.map(k=>`<span><i style="background:${col[k]}"></i>${k} ${fmtSize(by[k].b)} · ${by[k].n}</span>`).join('')}</div>`
+    +(events.some(e=>e.type!=='Sentry'&&!e.telFinished)?`<button class="btn" id="scan">${scanning?'Scanning…':'Find hard braking in all drives'}</button>`:'')}
+$('#store').addEventListener('click',x=>{if(x.target.closest('#scan'))scanAll()});
+function updSel(){$('#selBar').hidden=!selMode;if(!selMode)return;let b=0;for(const e of sel)b+=evBytes(e);
+  $('#selInfo').textContent=sel.size?`${plural(sel.size,'event')} selected · ${fmtSize(b)}`:'Tap events to select them';
+  $('#sCopy').disabled=$('#sDel').disabled=$('#sMove').disabled=!sel.size;
+  const h=$('#selHint'),m=mode();h.hidden=m!=='zip';
+  if(m==='zip')h.textContent=(FSA?'To move, copy or delete, open the folder with Open folder (not drag and drop).':'Move, copy to a folder and delete work in the TeslaCam PH Mac app, or in Chrome or Edge on the TeslaCam PH website.')+(b>2e9?' A zip this large is slow to build; moving or copying is better for big sets.':'')}
+function setSel(on){selMode=on;if(!on)sel.clear();document.body.classList.toggle('sel',on);renderList();updSel()}
+$('#selBar').addEventListener('click',x=>{const b=x.target.closest('[data-s]');if(!b)return;const k=b.dataset.s,vis=shown();
+  if(k==='all')vis.forEach(e=>sel.add(e));else if(k==='none')sel.clear();else{const cut=Date.now()-7*864e5;sel.clear();vis.forEach(e=>{if(e.start.getTime()<cut)sel.add(e)})}
+  renderList();updSel()});
+$('#sDel').onclick=()=>delEvents([...sel]);$('#sMove').onclick=()=>moveEvents([...sel]);$('#sCopy').onclick=()=>copyEvents([...sel]);
+
+// ---- Hard braking & jolts, from the drive data ----
+// Braking: speed drop over ~0.6 s. Jolt: sudden change of the acceleration vector vs the previous ~1.5 s
+// (works whatever the sensor's axis layout, and ignores gravity). Thresholds are starting points to tune.
+const BRAKE=4.0,JOLT=5.5;
+const matchF=e=>filter==='All'||(filter==='Flagged'?!!(e.flags&&e.flags.length):e.type===filter);
+function analyze(e){
+  const G=[],SP=[],A=[],SI=[],T=[];let hasA=false;
+  for(const [si,s] of e.segs.entries()){if(!s.tel||!s.tel.n)continue;for(const p of s.tel.pts){const t=tAt(s,p);G.push(s.o+t);SI.push(si);T.push(t);SP.push(p.sp);A.push([p.ax,p.ay,p.az]);if(p.ax||p.ay||p.az)hasA=true}}
+  const raw=[];
+  for(let i=0,j=0;i<G.length;i++){if(j<i)j=i;while(j<G.length&&G[j]<G[i]+0.6)j++;if(j>=G.length)break;const dt=G[j]-G[i];
+    if(dt<0.4||dt>1.5||SP[i]<3)continue;const d=(SP[i]-SP[j])/dt;if(d>=BRAKE)raw.push({k:'brake',g:G[i],si:SI[i],t:T[i],v:d,sp:SP[i]*3.6})}
+  if(hasA){let lo=0,sum=[0,0,0],n=0;
+    for(let i=0,hi=0;i<G.length;i++){while(hi<i&&G[hi]<=G[i]-0.2){for(let q=0;q<3;q++)sum[q]+=A[hi][q];n++;hi++}
+      while(lo<hi&&G[lo]<G[i]-1.5){for(let q=0;q<3;q++)sum[q]-=A[lo][q];n--;lo++}
+      if(n<8)continue;const dv=Math.hypot(A[i][0]-sum[0]/n,A[i][1]-sum[1]/n,A[i][2]-sum[2]/n);
+      if(dv>=JOLT)raw.push({k:'jolt',g:G[i],si:SI[i],t:T[i],v:dv,sp:SP[i]*3.6})}}
+  raw.sort((a,b)=>a.g-b.g);const out=[];
+  for(const f of raw){const l=out.findLast(x=>x.k===f.k);if(l&&f.g-l.g<3){if(f.v>l.v)Object.assign(l,f)}else out.push(f)}
+  e.flags=out;}
+const fg=(e,f)=>e.segs[f.si].o+f.t;
+const flagText=e=>{const f=e.flags||[];if(!f.length)return'';const b=f.filter(x=>x.k==='brake').length,j=f.length-b;
+  return[b?plural(b,'hard brake'):'',j?plural(j,'jolt'):''].filter(Boolean).join(' · ')};
+function showFlags(){const m=$('#moments'),f=(ev&&ev.flags)||[];m.hidden=!f.length;if(ev)drawTicks();if(!f.length)return;
+  $('#mList').innerHTML=f.map((x,i)=>{const s=ev.segs[x.si],w=new Date(s.t.getTime()+x.t*1000);
+    const what=x.k==='brake'?`${x.v>=6?'Very hard':'Hard'} braking · ${(x.v/9.81).toFixed(2)} g from ${Math.round(x.sp)} km/h`:`Jolt · ${(x.v/9.81).toFixed(2)} g at ${Math.round(x.sp)} km/h`;
+    return`<button class="mo ${x.k}" data-m="${i}"><i></i><b>${esc(fmtT(w))}</b><span>${what}</span></button>`}).join('')}
+$('#mList').onclick=x=>{const b=x.target.closest('[data-m]');if(b&&ev&&ev.flags){seek(Math.max(0,fg(ev,ev.flags[+b.dataset.m])-3))}};
+// Scan every drive (not Sentry: the car is parked, so there is no drive data)
+let scanning=false;
+async function scanAll(){if(scanning){scanning=false;return}scanning=true;const btn=$('#scan');
+  const todo=events.filter(e=>e.type!=='Sentry'&&!e.telFinished),total=todo.length;let k=0;
+  for(const e of todo){if(!scanning||!events.includes(e))break;k++;btn.textContent=`Scanning ${k} of ${total}… (tap to stop)`;
+    for(const s of e.segs){if(!scanning)break;await ensureTel(e,s)}if(!scanning)break;
+    e.telFinished=true;analyze(e);renderList()}
+  scanning=false;renderStore()}
+
+function markOn(){for(const r of document.querySelectorAll('#list .ev.on'))r.classList.remove('on');const i=events.indexOf(ev);const r=i>=0&&document.querySelector(`#list .ev[data-i="${i}"]`);if(r)r.classList.add('on')}
+function renderList(){
+  const counts={All:events.length};for(const e of events){counts[e.type]=(counts[e.type]||0)+1;if(e.flags&&e.flags.length)counts.Flagged=(counts.Flagged||0)+1}
+  if(filter==='Flagged'&&!counts.Flagged)filter='All';
+  $('#filters').innerHTML=['All','Sentry','Saved','Recent','Clips','Flagged'].filter(k=>counts[k]).map(k=>`<button class="chip" aria-pressed="${k===filter}" data-f="${k}">${k}<span>${counts[k]}</span></button>`).join('')+(mode()?`<button class="chip" id="selTog" aria-pressed="${selMode}" style="margin-left:auto">${selMode?'Done':'Select'}</button>`:'');
+  let html='',day='';
+  events.forEach((e,i)=>{
+    if(!matchF(e))return;
+    const d=fmtD(e.start);if(d!==day){day=d;html+=`<div class="day">${esc(d)}</div>`}
+    if(e.thumb&&!e.thumbUrl){e.thumbUrl=URL.createObjectURL(e.thumb);thumbUrls.push(e.thumbUrl)}
+    const sub=[reasonLabel(e.meta?.reason),e.meta?.city].filter(Boolean).join(' · ');
+    html+=`<button class="ev${e===ev?' on':''}${sel.has(e)?' picked':''}" data-i="${i}"><span class="th"${e.thumbUrl?` style="background-image:url('${e.thumbUrl}')"`:` data-gen="${i}"`}><span class="ck"></span></span><span><b>${esc(fmtT(e.start))}</b><small><span class="tag ${e.type}">${e.type}</span>${fmtDur(e.total)} · ${e.cams.length} cams</small>${sub?`<small>${esc(sub)}</small>`:''}${flagText(e)?`<small class="fl">${flagText(e)}</small>`:''}</span></button>`;
+  });
+  $('#list').innerHTML=html||'<p class="day">No clips in this group.</p>';
+  io.disconnect();for(const el of $('#list').querySelectorAll('.th[data-gen]'))io.observe(el);
+}
+
+function info(){
+  if(!ev)return;const m=ev.meta||{},lat=Number(m.est_lat),lon=Number(m.est_lon);
+  const where=isFinite(lat)&&isFinite(lon)&&(lat||lon)?`<a href="https://www.google.com/maps?q=${lat},${lon}" target="_blank" rel="noopener">${esc(m.city||'Map')}</a>`:esc(m.city||'');
+  const hasGps=isFinite(lat)&&isFinite(lon)&&(lat||lon),loc=$('#bLoc');loc.hidden=!hasGps;if(hasGps){loc.href=`https://www.google.com/maps?q=${lat},${lon}`;loc.title=m.city?'Open '+m.city+' in Google Maps':'Open in Google Maps'}
+  if(typeof lastP!=='undefined')lastP=undefined;
+  $('#bSnap').hidden=!canSave();$('#bMove').hidden=$('#sMove').hidden=!canDel();$('#bDel').hidden=!canDel();$('#bCopy').hidden=!canExp();$('#bCopy').textContent=expLabel();$('#sCopy').textContent=expLabel();$('#sDel').hidden=!canDel();
+  $('#info').innerHTML=`<b>${esc(fmtD(ev.start))}, ${esc(fmtT(ev.start))}</b><span>${(()=>{const r=reasonLabel(m.reason);return r&&r.startsWith(ev.type)?esc(r):ev.type+(r?' · '+esc(r):'')})()}</span>${where?`<span>${where}</span>`:''}<span>Clip ${seg+1} of ${ev.segs.length}</span>`;
+}
+
+function arrange(){
+  camsEl.classList.toggle('focus',layout==='focus');
+  const vis=ev?ev.cams:[],order=vis.length<=4?ORDER4.concat(CAMS):CAMS;
+  for(const c of CAMS){const t=tiles[c].el,isMain=layout==='focus'&&c===mainCam;
+    t.classList.toggle('main',isMain);t.classList.toggle('mir',mirror&&(c==='back'||c.endsWith('repeater')));t.style.order=isMain?-1:order.indexOf(c)}
+  ph.hidden=layout!=='focus'||!ev;ph.style.order=order.indexOf(mainCam);ph.querySelector('.lab').textContent=camLabel(mainCam);
+  camsEl.style.setProperty('--c',vis.length<=4?2:3);
+  $('#bLayout').setAttribute('aria-pressed',layout==='grid');
+}
+
+function drawTicks(){
+  $('#ticks').innerHTML=ev.segs.slice(1).map(s=>`<div class="tick" style="left:${s.o/ev.total*100}%"></div>`).join('');
+  $('#ticks').innerHTML+=(ev.flags||[]).map(f=>`<div class="flag ${f.k}" style="left:${fg(ev,f)/ev.total*100}%"></div>`).join('');
+  const mk=$('#mark');mk.style.display=ev.mark!=null?'block':'none';if(ev.mark!=null)mk.style.left=ev.mark/ev.total*100+'%';
+}
+function setPos(g){const p=ev&&ev.total?Math.min(100,g/ev.total*100):0;$('#fill').style.width=p+'%';$('#knob').style.left=p+'%'}
+
+function select(e){
+  ev=e;for(const c of CAMS)tiles[c].el.classList.toggle('hid',!e.cams.includes(c));
+  if(!e.cams.includes(mainCam))mainCam=e.cams.includes('front')?'front':e.cams[0];
+  arrange();drawTicks();markOn();
+  const g=e.type==='Sentry'&&e.mark!=null?Math.max(0,e.mark-15):0,i=Math.max(0,e.segs.findLastIndex(s=>s.o<=g));
+  load(i,g-e.segs[i].o);probe(e);
+  lastP=undefined;showFlags();$('#drive').hidden=false;$('#mapWrap').hidden=true;mapFor=null;if(routeLine){routeLine.remove();routeLine=null}telStatus(e);if(e.telAny)drawRoute(e);telRun(e);
+  $('.ev.on')?.scrollIntoView({block:'nearest'});
+}
+
+function load(i,t){
+  const my=++token;seg=i;for(const u of urls)URL.revokeObjectURL(u);urls=[];
+  const s=ev.segs[i],mc=master();
+  for(const c of CAMS){const {el,v}=tiles[c],f=ev.cams.includes(c)&&s.files[c];el.querySelector('.msg').textContent='No footage from this camera';
+    if(!f){if(v.getAttribute('src')){v.removeAttribute('src');v.load()}el.classList.toggle('none',ev.cams.includes(c));continue}
+    tiles[c].bad=false;const u=URL.createObjectURL(f);urls.push(u);el.classList.remove('none');
+    v.addEventListener('loadedmetadata',()=>{if(my!==token)return;
+      if(c===mc&&isFinite(v.duration)&&Math.abs((s.d||0)-v.duration)>0.5){s.d=v.duration;timing(ev);drawTicks()}
+      try{v.currentTime=Math.max(0,Math.min(t,v.duration-0.05))}catch{}
+      v.playbackRate=rate;if(playing)v.play().catch(()=>{})},{once:true});
+    v.defaultPlaybackRate=rate;v.src=u;
+  }
+  ensureTel(ev,s).then(()=>{lastP=undefined});info();
+}
+
+async function probe(e){
+  const pv=document.createElement('video');pv.muted=true;pv.preload='metadata';let changed=false;
+  for(const s of e.segs){if(ev!==e)break;if(s.d)continue;
+    const u=URL.createObjectURL(s.files.front||Object.values(s.files)[0]);
+    const d=await new Promise(r=>{const to=setTimeout(()=>r(0),4000);pv.onloadedmetadata=()=>{clearTimeout(to);r(pv.duration)};pv.onerror=()=>{clearTimeout(to);r(0)};pv.src=u});
+    URL.revokeObjectURL(u);if(d&&isFinite(d)){s.d=d;changed=true}}
+  pv.removeAttribute('src');if(changed&&ev===e){timing(e);drawTicks();renderList()}
+}
+
+function seek(g){
+  if(!ev)return;g=Math.max(0,Math.min(g,ev.total-0.05));
+  const i=Math.max(0,ev.segs.findLastIndex(s=>s.o<=g)),t=g-ev.segs[i].o;
+  if(i===seg&&tiles[master()].v.readyState>=1){for(const c of ev.cams){const v=tiles[c].v;if(v.getAttribute('src')&&v.readyState>=1)try{v.currentTime=Math.max(0,Math.min(t,v.duration-0.05))}catch{}}}
+  else load(i,t);
+  setPos(g);
+}
+
+function setIcon(){$('#pIcon').setAttribute('d',playing?'M4 2h4v14H4zM10 2h4v14h-4z':'M4 2l12 7-12 7z');$('#bPlay').setAttribute('aria-label',playing?'Pause':'Play')}
+function play(){if(!ev)return;const m=tiles[master()].v;if(seg===ev.segs.length-1&&m.ended)seek(0);playing=true;
+  for(const c of ev.cams){const v=tiles[c].v;if(v.getAttribute('src')&&!v.ended)v.play().catch(()=>{})}setIcon()}
+function pause(){playing=false;for(const c of CAMS)tiles[c].v.pause();setIcon()}
+const step=d=>{pause();seek(cur()+d)};
+
+function tick(){
+  requestAnimationFrame(tick);if(!ev)return;
+  const s=ev.segs[seg],mc=master(),m=tiles[mc].v;if(!m.getAttribute('src'))return;const t=m.currentTime||0;
+  if(!dragging)setPos(s.o+t);
+  for(const c of ev.cams){if(c===mc||!s.files[c])continue;const v=tiles[c].v;if(v.readyState<1)continue;
+    if(t<v.duration&&Math.abs(v.currentTime-t)>(playing?0.3:0.04))v.currentTime=t;
+    if(playing&&v.paused&&!v.ended&&!m.paused)v.play().catch(()=>{});if(!playing&&!v.paused)v.pause()}
+  hud(s,t);clock.textContent=fmtT(new Date(s.t.getTime()+t*1000));elapsed.textContent=fmtDur(s.o+t)+' / '+fmtDur(ev.total);
+}
+requestAnimationFrame(tick);
+
+const gAt=e=>{const r=tl.getBoundingClientRect();return Math.max(0,Math.min(1,(e.clientX-r.left)/r.width))*ev.total};
+tl.addEventListener('pointerdown',e=>{if(!ev)return;dragging=true;tl.setPointerCapture(e.pointerId);setPos(gAt(e))});
+tl.addEventListener('pointermove',e=>{if(!dragging)return;const g=gAt(e);setPos(g);const now=performance.now();
+  if(now-lastSeek>150){lastSeek=now;if(Math.max(0,ev.segs.findLastIndex(s=>s.o<=g))===seg)seek(g)}});
+tl.addEventListener('pointerup',e=>{if(!dragging)return;dragging=false;seek(gAt(e))});
+tl.addEventListener('pointercancel',()=>{dragging=false});
+
+$('#bPlay').onclick=()=>playing?pause():play();
+$('#bBack').onclick=()=>seek(cur()-10);$('#bFwd').onclick=()=>seek(cur()+10);
+$('#bPrevF').onclick=()=>step(-1/30);$('#bNextF').onclick=()=>step(1/30);
+$('#speed').onchange=e=>{rate=+e.target.value;for(const c of CAMS){tiles[c].v.playbackRate=rate;tiles[c].v.defaultPlaybackRate=rate}};
+$('#bDel').onclick=()=>delEvents([ev]);$('#bMove').onclick=()=>moveEvents([ev]);$('#bCopy').onclick=()=>copyEvents([ev]);
+// Brightness boost for night footage: display only, files are untouched
+// Shadow-lifting tone curves (like iOS Brilliance): dark areas come up a lot, highlights are protected
+const VF=['none','url(#tcb1)','url(#tcb2) saturate(.92)','url(#tcb3) saturate(.85)'];
+const setBright=i=>{i=Math.max(0,Math.min(3,+i||0));camsEl.style.setProperty('--vf',VF[i]);$('#bright').value=String(i);try{localStorage.setItem('tc-bright',String(i))}catch{}};
+$('#bright').onchange=e=>setBright(e.target.value);
+try{setBright(localStorage.getItem('tc-bright')||0)}catch{setBright(0)}
+// ---- Snapshot: current frame (enlarged camera, or all cameras in grid view) with a stamp; Night view baked in ----
+const BRC=[null,[0.72,0.15],[0.5,0.3],[0.36,0.5]];
+function lut(i){const c=BRC[i];if(!c)return null;const t=new Uint8ClampedArray(256);for(let v=0;v<256;v++){const y=(v/255)**c[0];t[v]=Math.round(255*y*(1+c[1])/(1+c[1]*y))}return t}
+async function snapshot(){
+  if(!ev||!canSave())return;const s=ev.segs[seg],m=tiles[master()].v,t=m.currentTime||0;
+  const cams=(layout==='focus'?[mainCam]:ev.cams).filter(c=>s.files[c]&&tiles[c].v.readyState>=2&&tiles[c].v.videoWidth);
+  if(!cams.length){$('#status').textContent='Nothing to capture yet';return}
+  const one=cams.length===1,v0=tiles[cams[0]].v,cols=one?1:(cams.length<=4?2:3),rows=Math.ceil(cams.length/cols);
+  const cw=one?v0.videoWidth:960,ch=one?v0.videoHeight:Math.round(960*v0.videoHeight/v0.videoWidth),W=cols*cw,H=rows*ch;
+  // stamp text, wrapped to the image width
+  const when=new Date(s.t.getTime()+t*1000),p=lastP&&lastP.sp!=null?lastP:null,meta=ev.meta||{};
+  const parts=[`${fmtD(when)}  ${fmtT(when)}`,one?camLabel(cams[0]):plural(cams.length,'camera'),p?`${Math.round(p.sp*3.6)} km/h`:'',p&&(p.la||p.lo)?`${p.la.toFixed(5)}, ${p.lo.toFixed(5)}`:(meta.city||''),ev.type+(meta.reason?' · '+reasonLabel(meta.reason):''),'TeslaCam PH'].filter(Boolean);
+  const fs=Math.max(13,Math.round(W*0.0095)),pad=Math.round(fs*0.9),SEP='   ·   ',mx=document.createElement('canvas').getContext('2d');mx.font=`500 ${fs}px Barlow, system-ui, sans-serif`;
+  const lines=[];for(const q of parts){const cur=lines[lines.length-1];if(cur!=null&&mx.measureText(cur+SEP+q).width<=W-pad*2)lines[lines.length-1]=cur+SEP+q;else lines.push(q)}
+  const bar=Math.round(lines.length*fs*1.45+fs*0.9);
+  const cv=document.createElement('canvas');cv.width=W;cv.height=H+bar;const x=cv.getContext('2d');x.fillStyle='#000';x.fillRect(0,0,W,H+bar);
+  cams.forEach((c,i)=>{const v=tiles[c].v,cx=(i%cols)*cw,cy=Math.floor(i/cols)*ch,k=Math.min(cw/v.videoWidth,ch/v.videoHeight),w=v.videoWidth*k,h=v.videoHeight*k,ox=cx+(cw-w)/2,oy=cy+(ch-h)/2;
+    x.save();if(mirror&&(c==='back'||c.endsWith('repeater'))){x.translate(ox+w,oy);x.scale(-1,1);x.drawImage(v,0,0,w,h)}else x.drawImage(v,ox,oy,w,h);x.restore()});
+  const L=lut(+$('#bright').value||0);if(L){const im=x.getImageData(0,0,W,H),d=im.data;for(let i=0;i<d.length;i+=4){d[i]=L[d[i]];d[i+1]=L[d[i+1]];d[i+2]=L[d[i+2]]}x.putImageData(im,0,0)}
+  x.font=`600 ${fs}px Barlow, system-ui, sans-serif`;x.textBaseline='top';
+  if(!one)cams.forEach((c,i)=>{const lx=(i%cols)*cw+10,ly=Math.floor(i/cols)*ch+8,tx=camLabel(c),tw=x.measureText(tx).width;x.fillStyle='rgba(0,0,0,.65)';x.fillRect(lx-6,ly-4,tw+12,fs+8);x.fillStyle='#fff';x.fillText(tx,lx,ly)});
+  x.font=`500 ${fs}px Barlow, system-ui, sans-serif`;x.textBaseline='top';x.fillStyle='#eceef1';
+  lines.forEach((l,i)=>x.fillText(l,pad,H+Math.round(fs*0.45)+i*fs*1.45));
+  const blob=await new Promise(r=>cv.toBlob(r,'image/jpeg',0.92));if(!blob){$('#status').textContent="Couldn't create the snapshot";return}
+  const name=`TeslaCam_${stamp(when)}_${one?cams[0]:'all'}.jpg`;if(await saveFile(name,blob))$('#status').textContent=`Snapshot saved: ${name}`}
+$('#bSnap').onclick=snapshot;
+// ---- Theme: Auto follows Claude's setting when inside Claude, otherwise the system ----
+const mqLight=window.matchMedia?matchMedia('(prefers-color-scheme: light)'):null;
+let themeMode='auto';try{themeMode=localStorage.getItem('tc-theme')||'auto'}catch{}
+function applyTheme(){const r=document.documentElement,host=r.dataset.theme;
+  const look=themeMode!=='auto'?themeMode:(host==='light'||host==='dark'?host:(mqLight&&mqLight.matches?'light':'dark'));
+  if(r.dataset.look!==look){r.dataset.look=look;if(retile)retile()}$('#theme').value=themeMode}
+$('#theme').onchange=e=>{themeMode=e.target.value;try{localStorage.setItem('tc-theme',themeMode)}catch{}applyTheme()};
+mqLight&&mqLight.addEventListener&&mqLight.addEventListener('change',applyTheme);
+new MutationObserver(applyTheme).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+applyTheme();
+for(const id of ['#speed','#bright','#theme'])$(id).addEventListener('change',e=>e.target.blur());
+$('#bLayout').onclick=()=>{layout=layout==='grid'?'focus':'grid';arrange()};
+$('#bMirror').onclick=e=>{mirror=!mirror;e.currentTarget.setAttribute('aria-pressed',mirror);arrange()};
+$('#bFull').onclick=()=>{const s=$('#stage');try{(document.fullscreenElement?document.exitFullscreen():s.requestFullscreen())?.catch?.(()=>{})}catch{}};
+$('#filters').onclick=e=>{if(e.target.closest('#selTog'))return setSel(!selMode);const b=e.target.closest('[data-f]');if(!b)return;filter=b.dataset.f;renderList()};
+$('#list').onclick=e=>{const b=e.target.closest('[data-i]');if(!b)return;const x=events[+b.dataset.i];
+  if(selMode){sel.has(x)?sel.delete(x):sel.add(x);b.classList.toggle('picked',sel.has(x));updSel();return}pause();select(x)};
+
+function nav(d){const vis=events.filter(matchF),i=vis.indexOf(ev),n=vis[i+d];if(n){pause();select(n)}}
+addEventListener('keydown',e=>{
+  if(!ev||e.target.matches('select,input')||e.metaKey||e.ctrlKey)return;const k=e.key;
+  if(k===' '&&e.target.tagName==='BUTTON')return;
+  const act={' ':()=>playing?pause():play(),k:()=>playing?pause():play(),ArrowRight:()=>seek(cur()+5),ArrowLeft:()=>seek(cur()-5),',':()=>step(-1/30),'.':()=>step(1/30),ArrowUp:()=>nav(-1),ArrowDown:()=>nav(1),s:()=>snapshot(),b:()=>setBright((+$('#bright').value+1)%4)}[k];
+  if(act){e.preventDefault();act()}
+});
+
+const fDir=$('#fDir'),fFiles=$('#fFiles');
+document.querySelectorAll('[data-open]').forEach(b=>b.onclick=()=>{if(b.dataset.open==='dir'&&FSA)openFSA();else(b.dataset.open==='dir'?fDir:fFiles).click()});
+const fromInput=inp=>{srcDel=inp===fDir;rootH=null;const l=[...inp.files].map(f=>({path:f.webkitRelativePath||f.name,file:f}));inp.value='';$('#status').textContent='Reading…';ingest(l)};
+fDir.onchange=()=>fromInput(fDir);fFiles.onchange=()=>fromInput(fFiles);
+
+const want=n=>RX.test(n)||/^(event\.json|thumb\.png)$/i.test(n);
+async function walk(en,path,out){
+  if(en.isFile){if(want(en.name)){try{out.push({path:path+en.name,file:await new Promise((r,j)=>en.file(r,j))})}catch{}}}
+  else if(en.isDirectory){const rd=en.createReader();let batch;do{batch=await new Promise(r=>rd.readEntries(r,()=>r([])));for(const x of batch)await walk(x,path+en.name+'/',out)}while(batch.length)}
+}
+addEventListener('dragover',e=>{e.preventDefault();document.body.classList.add('over')});
+addEventListener('dragleave',e=>{if(!e.relatedTarget)document.body.classList.remove('over')});
+addEventListener('drop',async e=>{
+  e.preventDefault();document.body.classList.remove('over');
+  const ents=[...(e.dataTransfer.items||[])].map(i=>i.webkitGetAsEntry?.()).filter(Boolean),files=[...e.dataTransfer.files],out=[];
+  $('#status').textContent='Reading…';
+  for(const en of ents)await walk(en,'',out);
+  if(!out.length)for(const f of files)out.push({path:f.name,file:f});
+  srcDel=false;rootH=null;ingest(out);
+});
+setIcon();
+// Installable web app on your own site: offline helper + Install button (Chrome/Edge). Not inside Claude or the Mac app.
+if(TOP&&!NATIVE&&'serviceWorker' in navigator&&(location.protocol==='https:'||['localhost','127.0.0.1'].includes(location.hostname)))navigator.serviceWorker.register('sw.js').catch(()=>{});
+addEventListener('beforeinstallprompt',e=>{e.preventDefault();const b=$('#bInstall');b.hidden=false;b.textContent='Install app';
+  b.onclick=async()=>{b.hidden=true;try{await e.prompt()}catch{}}});
+addEventListener('appinstalled',()=>{$('#bInstall').hidden=true});
+// Safari has no install prompt for websites: show the steps instead (own site only, not when already installed)
+{const ua=navigator.userAgent,safari=/Safari\//.test(ua)&&!/Chrome|Chromium|CriOS|Edg|FxiOS|Firefox|OPR/.test(ua);
+ const installed=(window.matchMedia&&matchMedia('(display-mode: standalone)').matches)||navigator.standalone===true;
+ const ownSite=TOP&&!NATIVE&&(location.protocol==='https:'||['localhost','127.0.0.1'].includes(location.hostname));
+ if(safari&&ownSite&&!installed){const b=$('#bInstall'),touch=navigator.maxTouchPoints>1;b.hidden=false;b.textContent='Install app';
+   b.onclick=()=>ask('Install TeslaCam PH',touch?'Tap the Share button in Safari, then choose “Add to Home Screen”. TeslaCam PH opens full-screen from its own icon.':'In Safari’s menu bar, choose File → Add to Dock (macOS Sonoma or newer). TeslaCam PH then opens in its own window from the Dock.','OK')}}
+(async()=>{
+  if(!NATIVE&&!TOP){try{for(let i=0;i<30&&!window.claude?.use;i++)await new Promise(r=>setTimeout(r,100));CLD=await window.claude?.use?.('downloads')||null}catch{CLD=null}if(CLD&&ev){renderList();info()}}
+  for(let i=0;i<30&&!window.claude?.use;i++)await new Promise(r=>setTimeout(r,100));
+  try{
+    const d=await window.claude?.use?.('desktop');if(!d||d.fs||!d.install)return;
+    const st=await d.install.state(),b=$('#bInstall');
+    if(st==='available'){b.hidden=false;b.onclick=async()=>{try{await d.install.request()}catch{}}}
+    else if(st==='installed'&&d.install.open){b.hidden=false;b.textContent='Open app';b.onclick=()=>{try{d.install.open()}catch{}}}
+  }catch{}
+})();
+}
+</script>
+</body></html>
