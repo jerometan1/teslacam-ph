@@ -2,7 +2,7 @@
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>TeslaCam PH</title>
 <meta name="author" content="Jerome Tan">
-<meta name="version" content="1.2">
+<meta name="version" content="1.21">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/favicon-32.png" sizes="32x32">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -66,6 +66,9 @@ main{display:none;grid-template-columns:minmax(0,1fr) 340px;min-height:calc(100v
 body.has main{display:grid}body.has #empty{display:none}
 #stage{padding:14px max(1.5vw,10px)}
 #stage:fullscreen{background:#000;overflow:auto;padding:12px}
+#encNote{position:relative;margin:0 0 12px;padding:14px 44px 14px 16px;border-radius:12px;background:rgba(229,56,59,.12);border:1px solid rgba(229,56,59,.45);font-size:14px;line-height:1.45;color:var(--ink)}
+#encNote p{margin:6px 0}#encNote ul{margin:6px 0 0;padding-left:18px}#encNote li{margin:4px 0}#encNote a{color:inherit}
+.encx{position:absolute;top:8px;right:8px;width:28px;height:28px;border:0;border-radius:8px;background:transparent;color:var(--mut);font-size:15px;cursor:pointer}.encx:hover{background:var(--chip)}
 #info{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:baseline;margin-bottom:10px}
 #info b{font-size:20px}#info span{color:var(--mut);font-size:14px}
 #cams{display:grid;gap:6px;grid-template-columns:repeat(var(--c,3),minmax(0,1fr))}
@@ -76,7 +79,7 @@ body.has main{display:grid}body.has #empty{display:none}
 .tile.mir video{transform:scaleX(-1)}
 .tile.main{border-color:var(--line2)}
 .lab{position:absolute;left:6px;top:6px;font-size:13px;font-weight:600;background:#000b;color:#fff;padding:1px 8px;border-radius:6px}
-.tile .msg{position:absolute;inset:0;display:none;place-items:center;color:var(--mut);font-size:13px;text-align:center;padding:10px}
+.tile .msg{position:absolute;inset:0;display:none;place-items:center;color:var(--mut);font-size:13px;text-align:center;padding:34px 10px 10px}
 .tile.none .msg{display:grid}
 .tile.ph{display:grid;place-items:center;background:var(--panel);border:1px dashed var(--line2);cursor:default;color:var(--mut);font-size:13px}.tile.hid{display:none}
 #tl{position:relative;height:52px;margin-top:10px;cursor:pointer;touch-action:none;user-select:none}
@@ -172,7 +175,7 @@ body.sel .ev.on{border-left-color:transparent}
       <li>Export video clips of any camera, or a grid of four or six cameras you choose, trimmed to the exact start and end you set, with an optional drive data bar: gear, speed, turn signals, steering, pedals, Autopilot and g-force</li>
       <li>On iPhone or iPad, use Open folder (iPadOS 18.4 or newer) or Pick clip files</li>
     </ul>
-    <p class="indep">TeslaCam PH v1.2 · Made by <a href="https://github.com/jerometan1" target="_blank" rel="noopener">Jerome Tan</a> · Built with <a href="https://claude.ai" target="_blank" rel="noopener">Claude</a><br>TeslaCam PH is an independent project and is not affiliated with Tesla, Inc.</p>
+    <p class="indep">TeslaCam PH v1.21 · Made by <a href="https://github.com/jerometan1" target="_blank" rel="noopener">Jerome Tan</a> · Built with <a href="https://claude.ai" target="_blank" rel="noopener">Claude</a><br>TeslaCam PH is an independent project and is not affiliated with Tesla, Inc.</p>
   </div>
   <svg viewBox="0 0 400 440" aria-hidden="true">
     <defs>
@@ -208,6 +211,11 @@ body.sel .ev.on{border-left-color:transparent}
 </section>
 <main>
   <section id="stage">
+    <div id="encNote" hidden><button class="encx" id="encX" aria-label="Hide this message">✕</button>
+      <b>These clips are encrypted by Tesla</b>
+      <p>Your car is set to encrypt its dashcam and Sentry recordings, and only Tesla can unlock them, so no other app can play them, including this one.</p>
+      <ul><li><b>To view these clips:</b> unlock them at <a href="https://dashcam.tesla.com" target="_blank" rel="noopener">dashcam.tesla.com</a> (sign in with the Tesla account linked to the car), or select them in the car's Dashcam Viewer and tap the padlock. Then open the unlocked files here.</li>
+      <li><b>For new recordings:</b> in the car, turn off Controls &gt; Safety &gt; Encrypt Dashcam Recordings.</li></ul></div>
     <div id="info"></div>
     <div id="cams" class="focus"></div>
     <div id="tl" role="slider" aria-label="Event timeline" tabindex="0"><div class="rail"><div id="fill"></div></div><div id="ticks"></div><div id="modes"></div><div id="trim" hidden></div><div id="mark" title="Event trigger"></div><div id="knob"></div></div>
@@ -300,6 +308,7 @@ function addTile(c){
   const v=el.querySelector('video');
   el.onclick=()=>{if(layout==='focus'&&mainCam===c)layout='grid';else{layout='focus';mainCam=c}arrange()};
   v.addEventListener('error',()=>{if(v.getAttribute('src')){tiles[c].bad=true;el.classList.add('none');el.querySelector('.msg').textContent="This clip is damaged or can't be played here";
+    const e0=ev,f=ev&&ev.segs[seg]&&ev.segs[seg].files[c];if(f)isVideo(f).then(ok=>{if(ok||e0!==ev)return;e0.enc=true;el.querySelector('.msg').textContent='This clip is encrypted by Tesla';showEnc();telStatus(e0)});
     if(ev&&playing){const m=tiles[master()].v;if(m!==v&&m.paused&&!m.ended)m.play().catch(()=>{})}}});
   v.addEventListener('ended',()=>{if(!ev||c!==master())return;if(seg<ev.segs.length-1)load(seg+1,0);else pause()});
   camsEl.append(el);tiles[c]={el,v};
@@ -313,6 +322,16 @@ function timing(e){let o=0;e.segs.forEach((s,i)=>{s.o=o;const nx=e.segs[i+1];let
   e.total=o;e.mark=null;
   if(e.evT){const i=e.segs.findLastIndex(s=>s.t<=e.evT);if(i>=0){const x=e.segs[i].o+(e.evT-e.segs[i].t)/1000;if(x>=0&&x<=o)e.mark=x}}}
 
+// ---- Encrypted clips: Tesla's encrypted recordings aren't MP4 files, so check the first bytes ----
+const MP4BOX=['ftyp','moov','mdat','free','wide','skip','pnot','uuid'];
+async function isVideo(f){try{const b=new Uint8Array(await f.slice(0,12).arrayBuffer());return b.length<8||MP4BOX.includes(String.fromCharCode(...b.slice(4,8)))}catch{return true}}
+let encHidden=false;
+function showEnc(){if(!encHidden)$('#encNote').hidden=false}
+$('#encX').onclick=()=>{encHidden=true;$('#encNote').hidden=true};
+// after opening a folder, check a few clips from different events; most of them unreadable means encrypted footage
+async function sampleEnc(evs){const pick=[];for(const e of evs){const s=e.segs[0],f=s.files.front||s.files[e.cams[0]];if(f)pick.push([e,f]);if(pick.length>=6)break}
+  let bad=0;for(const [e,f] of pick)if(!(await isVideo(f))){e.enc=true;bad++}
+  if(bad&&bad>=Math.ceil(pick.length/2)){showEnc();if(ev)telStatus(ev)}}
 async function ingest(list){
   pause();token++;telJob++;scanning=false;thQ.length=0;for(const u of thumbUrls)URL.revokeObjectURL(u);thumbUrls=[];
   const dirs=new Map(),metaF=new Map(),thumbF=new Map();let n=0;
@@ -341,7 +360,7 @@ async function ingest(list){
   events=out.sort((a,b)=>b.start-a.start);
   if(!events.length){document.body.classList.remove('has');$('#status').textContent='No clips found';const m=$('#msg');m.hidden=false;m.textContent='No TeslaCam clips found there. Choose the TeslaCam folder itself, or RecentClips, SavedClips or SentryClips inside it.';return}
   nFiles=n;sel.clear();selMode=false;document.body.classList.remove('sel');$('#status').textContent=`${events.length} event${events.length>1?'s':''} · ${n} files`;refreshDisk();
-  document.body.classList.add('has');filter='All';ev=null;renderList();select(events[0]);
+  document.body.classList.add('has');filter='All';ev=null;encHidden=false;$('#encNote').hidden=true;renderList();select(events[0]);sampleEnc(events);
 }
 
 // Thumbnails for clips without Tesla's thumb.png: grab a frame from the front camera, only for list rows in view
@@ -393,6 +412,7 @@ async function telRun(e){const my=++telJob,n=e.segs.length,order=[];for(let k=0;
   e.telFinished=true;analyze(e);if(e===ev){telStatus(e);drawRoute(e);showFlags()}if(e.flags&&e.flags.length)renderList()}
 function telStatus(e){const m=$('#telMsg');
   if(!e.telFinished)m.textContent=`Reading drive data… ${e.telDone||0} of ${e.segs.length} clips`;
+  else if(e.enc&&!e.telAny)m.textContent='No drive data: these clips are encrypted by Tesla. See the message above the video.';
   else m.textContent=e.telAny?'':(e.type==='Sentry'?'Sentry clips are recorded while parked, so there is no drive data. The event location is on the Location button.':'No drive data in these clips. Tesla only records it on firmware 2025.44.25 or newer, and usually not while parked.')}
 function needLeaflet(){return Lp||(Lp=new Promise(r=>{if(window.L)return r(window.L);
   const add=(src,next)=>{const sc=document.createElement('script');sc.src=src;sc.onload=()=>r(window.L||null);sc.onerror=next;document.head.append(sc)};

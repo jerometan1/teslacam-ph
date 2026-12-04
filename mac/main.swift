@@ -25,7 +25,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKUIDelegate, WKNaviga
         webView.navigationDelegate = self
         webView.allowsMagnification = false
         // Name the app to map servers: OpenStreetMap serves apps that identify themselves (pages from a file send no Referer)
-        webView.customUserAgent = "TeslaCamPH/1.2 (Macintosh; macOS app; +https://github.com/jerometan1/teslacam-ph)"
+        webView.customUserAgent = "TeslaCamPH/1.21 (Macintosh; macOS app; +https://github.com/jerometan1/teslacam-ph)"
 
         window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1400, height: 900),
                           styleMask: [.titled, .closable, .miniaturizable, .resizable],
