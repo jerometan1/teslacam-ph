@@ -60,6 +60,7 @@ header h1{font-size:20px;margin:0;font-weight:700;display:flex;align-items:cente
 #empty .row{display:flex;gap:10px;flex-wrap:wrap}
 #empty svg{width:100%;max-height:440px}
 #msg{color:var(--redt);font-weight:600}
+#empty p.upnote{font-size:13px;color:var(--mut);margin:12px 0 22px}
 #empty .indep{font-size:13px;color:var(--mut);margin:18px 0 0}
 body.over #empty,body.over #stage{outline:2px dashed var(--red);outline-offset:-8px}
 main{display:none;grid-template-columns:minmax(0,1fr) 340px;min-height:calc(100vh - 65px)}
@@ -168,6 +169,7 @@ body.sel .ev.on{border-left-color:transparent}
     <h2>Watch your dashcam and Sentry clips, every camera in sync</h2>
     <p>Plug in the USB drive from your Tesla, then open its <b>TeslaCam</b> folder, or drag it onto this page. Footage is read straight from the drive and never leaves this device.</p>
     <div class="row"><button class="btn pri" data-open="dir">Open TeslaCam folder</button><button class="btn" data-open="files">Pick clip files</button></div>
+    <p class="upnote">If your browser asks to "Upload", that's only its wording: your footage stays on this device and is never sent anywhere.</p>
     <p id="msg" hidden></p>
     <ul>
       <li>Reads RecentClips, SavedClips and SentryClips, with event location and trigger reason</li>

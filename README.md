@@ -22,6 +22,7 @@ Made by [Jerome Tan](https://github.com/jerometan1) · Built with [Claude](https
 
 - **Encrypted clips are recognised.** Tesla can encrypt dashcam and Sentry recordings on the USB drive (Controls > Safety > Encrypt Dashcam Recordings), and only Tesla can unlock them. Instead of calling these clips damaged, the app now says they're encrypted and explains what to do: unlock them at [dashcam.tesla.com](https://dashcam.tesla.com) or with the padlock in the car's Dashcam Viewer, then open the unlocked files; or turn encryption off for new recordings.
 - Camera messages no longer overlap the camera name on small tiles.
+- A note under Open folder explains that when a browser says "Upload", it's only the browser's wording: footage stays on the device.
 
 ## What was new in 1.2
 
