@@ -4,7 +4,7 @@ View, manage and export your Tesla dashcam and Sentry footage, right in your bro
 
 **Use it:** https://jerometan1.github.io/teslacam-ph/
 
-Made by [Jerome Tan](https://github.com/jerometan1) · Built with [Claude](https://claude.ai) · **Version 1.21**
+Made by [Jerome Tan](https://github.com/jerometan1) · Built with [Claude](https://claude.ai) · **Version 1.22**
 
 ## Features
 
@@ -18,7 +18,16 @@ Made by [Jerome Tan](https://github.com/jerometan1) · Built with [Claude](https
 - **Manage the drive.** Storage overview, multi-select, Export, Move (copy, verify, then remove, e.g. to a NAS) and Delete. Exports keep Tesla's folder layout.
 - **Light and dark themes**, and it installs as an app.
 
-## What's new in 1.21
+## What's new in 1.22
+
+- **Move is safer (Chrome and Edge).** An original is removed only when a separate, checked copy of it exists. Move now refuses a destination where the footage already is (before, this could delete the footage), never writes over existing files, and leaves any file it didn't copy on the drive.
+- **Export video:** always records at normal speed whatever the playback speed, ignores keyboard shortcuts while recording, no longer flashes black where one-minute files join, and Stop works while the export is getting ready.
+- **Playback** skips a minute whose cameras are all damaged instead of stopping there.
+- A blank, damaged clip is no longer reported as encrypted by Tesla.
+- **Find hard braking** skips encrypted clips and uses much less memory.
+- App updates no longer clear the offline storage of other web apps on the same site.
+
+## What was new in 1.21
 
 - **Encrypted clips are recognised.** Tesla can encrypt dashcam and Sentry recordings on the USB drive (Controls > Safety > Encrypt Dashcam Recordings), and only Tesla can unlock them. Instead of calling these clips damaged, the app now says they're encrypted and explains what to do: unlock them at [dashcam.tesla.com](https://dashcam.tesla.com) or with the padlock in the car's Dashcam Viewer, then open the unlocked files; or turn encryption off for new recordings.
 - Camera messages no longer overlap the camera name on small tiles.

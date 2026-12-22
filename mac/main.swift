@@ -25,7 +25,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKUIDelegate, WKNaviga
         webView.navigationDelegate = self
         webView.allowsMagnification = false
         // Name the app to map servers: OpenStreetMap serves apps that identify themselves (pages from a file send no Referer)
-        webView.customUserAgent = "TeslaCamPH/1.21 (Macintosh; macOS app; +https://github.com/jerometan1/teslacam-ph)"
+        webView.customUserAgent = "TeslaCamPH/1.22 (Macintosh; macOS app; +https://github.com/jerometan1/teslacam-ph)"
 
         window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1400, height: 900),
                           styleMask: [.titled, .closable, .miniaturizable, .resizable],
@@ -215,6 +215,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKUIDelegate, WKNaviga
                         for rel in (item["paths"] as? [String]) ?? [] {
                             guard let src = AppDelegate.resolve(rel, root: root) else { failed.append(rel); continue }
                             let placed = dest.appendingPathComponent(rel)
+                            // Already there (or the destination is inside the event itself): leave it alone
+                            let destPath = dest.standardizedFileURL.path
+                            if placed.standardizedFileURL.path == src.path || destPath == src.path || destPath.hasPrefix(src.path + "/") {
+                                failed.append(rel)
+                                continue
+                            }
                             try? fm.createDirectory(at: placed.deletingLastPathComponent(), withIntermediateDirectories: true)
                             let to = AppDelegate.unique(placed)
                             do {

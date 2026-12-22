@@ -2,7 +2,7 @@
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>TeslaCam PH</title>
 <meta name="author" content="Jerome Tan">
-<meta name="version" content="1.21">
+<meta name="version" content="1.22">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/favicon-32.png" sizes="32x32">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -177,7 +177,7 @@ body.sel .ev.on{border-left-color:transparent}
       <li>Export video clips of any camera, or a grid of four or six cameras you choose, trimmed to the exact start and end you set, with an optional drive data bar: gear, speed, turn signals, steering, pedals, Autopilot and g-force</li>
       <li>On iPhone or iPad, use Open folder (iPadOS 18.4 or newer) or Pick clip files</li>
     </ul>
-    <p class="indep">TeslaCam PH v1.21 · Made by <a href="https://github.com/jerometan1" target="_blank" rel="noopener">Jerome Tan</a> · Built with <a href="https://claude.ai" target="_blank" rel="noopener">Claude</a><br>TeslaCam PH is an independent project and is not affiliated with Tesla, Inc.</p>
+    <p class="indep">TeslaCam PH v1.22 · Made by <a href="https://github.com/jerometan1" target="_blank" rel="noopener">Jerome Tan</a> · Built with <a href="https://claude.ai" target="_blank" rel="noopener">Claude</a><br>TeslaCam PH is an independent project and is not affiliated with Tesla, Inc.</p>
   </div>
   <svg viewBox="0 0 400 440" aria-hidden="true">
     <defs>
@@ -311,6 +311,7 @@ function addTile(c){
   el.onclick=()=>{if(layout==='focus'&&mainCam===c)layout='grid';else{layout='focus';mainCam=c}arrange()};
   v.addEventListener('error',()=>{if(v.getAttribute('src')){tiles[c].bad=true;el.classList.add('none');el.querySelector('.msg').textContent="This clip is damaged or can't be played here";
     const e0=ev,f=ev&&ev.segs[seg]&&ev.segs[seg].files[c];if(f)isVideo(f).then(ok=>{if(ok||e0!==ev)return;e0.enc=true;el.querySelector('.msg').textContent='This clip is encrypted by Tesla';showEnc();telStatus(e0)});
+    if(ev&&playing&&allBad()){skipBad();return}
     if(ev&&playing){const m=tiles[master()].v;if(m!==v&&m.paused&&!m.ended)m.play().catch(()=>{})}}});
   v.addEventListener('ended',()=>{if(!ev||c!==master())return;if(seg<ev.segs.length-1)load(seg+1,0);else pause()});
   camsEl.append(el);tiles[c]={el,v};
@@ -318,15 +319,18 @@ function addTile(c){
 CAMS.forEach(addTile);
 const ph=document.createElement('div');ph.className='tile ph';ph.hidden=true;ph.innerHTML='<span class="lab"></span>Enlarged above';camsEl.append(ph);
 const master=()=>{const s=ev.segs[seg],ok=c=>s.files[c]&&!(tiles[c]&&tiles[c].bad);return ok('front')?'front':(CAMS.find(ok)||(s.files.front?'front':CAMS.find(c=>s.files[c])))};
+// every camera of this minute is damaged: go on to the next one (not for encrypted footage, where none will play)
+const allBad=()=>{const f=ev.segs[seg].files;return Object.keys(f).every(c=>tiles[c].bad)};
+function skipBad(){if(!ev.enc&&seg<ev.segs.length-1)load(seg+1,0);else pause()}
 const cur=()=>ev?ev.segs[seg].o+(tiles[master()].v.currentTime||0):0;
 
 function timing(e){let o=0;e.segs.forEach((s,i)=>{s.o=o;const nx=e.segs[i+1];let d=s.d||(nx?(nx.t-s.t)/1000:60);if(!s.d&&(d<1||d>75))d=60;s.len=d;o+=d});
   e.total=o;e.mark=null;
   if(e.evT){const i=e.segs.findLastIndex(s=>s.t<=e.evT);if(i>=0){const x=e.segs[i].o+(e.evT-e.segs[i].t)/1000;if(x>=0&&x<=o)e.mark=x}}}
 
-// ---- Encrypted clips: Tesla's encrypted recordings aren't MP4 files, so check the first bytes ----
+// ---- Encrypted clips: Tesla's encrypted recordings aren't MP4 files, so check the first bytes (a blank, zero-filled file is damaged, not encrypted) ----
 const MP4BOX=['ftyp','moov','mdat','free','wide','skip','pnot','uuid'];
-async function isVideo(f){try{const b=new Uint8Array(await f.slice(0,12).arrayBuffer());return b.length<8||MP4BOX.includes(String.fromCharCode(...b.slice(4,8)))}catch{return true}}
+async function isVideo(f){try{const b=new Uint8Array(await f.slice(0,64).arrayBuffer());return b.length<8||b.every(x=>x===0)||MP4BOX.includes(String.fromCharCode(...b.slice(4,8)))}catch{return true}}
 let encHidden=false;
 function showEnc(){if(!encHidden)$('#encNote').hidden=false}
 $('#encX').onclick=()=>{encHidden=true;$('#encNote').hidden=true};
@@ -392,6 +396,7 @@ function pb(b){const o={},dv=new DataView(b.buffer,b.byteOffset,b.byteLength);le
   const vi=()=>{let r=0,m=1,x;do{x=b[i++];r+=(x&127)*m;m*=128}while(x&128&&i<b.length);return r};
   while(i<b.length){const k=vi(),f=Math.floor(k/8),w=k%8;if(w===0)o[f]=vi();else if(w===1){o[f]=dv.getFloat64(i,true);i+=8}else if(w===5){o[f]=dv.getFloat32(i,true);i+=4}else if(w===2)i+=vi();else break}return o}
 async function readTel(file){
+  if(!await isVideo(file))return{n:0};
   const buf=await file.arrayBuffer(),dv=new DataView(buf),u8=new Uint8Array(buf),md=box(dv,0,dv.byteLength,'mdat');if(!md)return{n:0};
   const times=frameTimes(dv),hv=isHevc(dv),pts=[];let pend=null,fi=-1;
   // H.264: 1-byte NAL header (SEI=6, slices 1/5). HEVC: 2-byte header (SEI=39/40, slices 0-31)
@@ -489,7 +494,9 @@ const expLabel=()=>({native:'Copy to Mac…',fsa:'Export…',zip:'Download zip'}
 function ask(title,text,yes){return new Promise(r=>{const d=$('#dlg');$('#dlgTitle').textContent=title;$('#dlgText').textContent=text;$('#dlgYes').textContent=yes;
   const done=v=>{$('#dlgYes').onclick=$('#dlgNo').onclick=d.oncancel=null;try{d.close()}catch{}r(v)};
   $('#dlgYes').onclick=()=>done(true);$('#dlgNo').onclick=()=>done(false);d.oncancel=e=>{e.preventDefault();done(false)};d.showModal()})}
-function delPlan(e){const paths=[];let bytes=0,n=0;for(const s of e.segs)for(const c in s.files){bytes+=s.files[c].size;n++;if(!e.isEv)paths.push(s.paths[c])}if(e.isEv)paths.push(e.dir);return{paths,bytes,n}}
+function delPlan(e){const paths=[];let bytes=0,n=0;for(const s of e.segs)for(const c in s.files){bytes+=s.files[c].size;n++;}
+  // a whole event folder, or its files one by one (Recent clips, or when the event folder itself was opened)
+  if(e.isEv&&e.dir.includes('/'))paths.push(e.dir);else paths.push(...expFiles(e).map(x=>x[0]));return{paths,bytes,n}}
 const fmtSize=b=>b>=1e9?(b/1e9).toFixed(1)+' GB':Math.max(1,Math.round(b/1e6))+' MB';
 // ---- Manager: delete, copy to Mac, multi-select, storage overview ----
 let selMode=false,disk=null,nFiles=0;const sel=new Set();
@@ -497,6 +504,8 @@ const plural=(n,w)=>`${n} ${w}${n===1?'':'s'}`;
 const evBytes=e=>e.bytes??(e.bytes=e.segs.reduce((a,s)=>a+Object.values(s.files).reduce((b,f)=>b+f.size,0),0));
 const shown=()=>events.filter(matchF);
 function releaseVideos(){pause();token++;telJob++;for(const c of CAMS){const v=tiles[c].v;if(v.getAttribute('src')){v.removeAttribute('src');v.load()}}}
+// true when the chosen folder is the opened folder, is inside it, or holds it: copies would land on the originals
+async function sameSpot(dest){try{if(await rootH.resolve(dest))return true;const r=await dest.resolve(rootH);return!!r&&r.length<=1}catch{return true}}
 async function fsaDelete(paths){
   try{if(await rootH.queryPermission({mode:'readwrite'})!=='granted'&&await rootH.requestPermission({mode:'readwrite'})!=='granted'){await ask('Permission needed','The browser needs permission to edit the TeslaCam folder before it can delete. Nothing was deleted.','OK');return null}}
   catch(err){await ask("Couldn't delete",String(err&&err.message||err),'OK');return null}
@@ -534,27 +543,34 @@ async function moveEvents(list){
   const cur=ev,hitCur=list.includes(cur),idx=events.indexOf(cur),prev=$('#status').textContent;let gone=[];
   if(mode()==='native'){
     if(hitCur)releaseVideos();$('#status').textContent=`Moving ${plural(list.length,'event')} (${fmtSize(bytes)})…`;
-    let r;try{r=await NATIVE.postMessage({action:'move',items:list.map(e=>({paths:e.isEv?[e.dir]:delPlan(e).paths}))})}catch(err){await ask("Couldn't move",String(err&&err.message||err),'OK');if(hitCur)select(cur);$('#status').textContent=prev;return}
+    let r;try{r=await NATIVE.postMessage({action:'move',items:list.map(e=>({paths:delPlan(e).paths}))})}catch(err){await ask("Couldn't move",String(err&&err.message||err),'OK');if(hitCur)select(cur);$('#status').textContent=prev;return}
     if(!r||r.cancelled){if(hitCur)select(cur);$('#status').textContent=prev;return}
-    const moved=new Set(r.moved||[]);gone=list.filter(e=>(e.isEv?[e.dir]:delPlan(e).paths).every(p=>moved.has(p)));
+    const moved=new Set(r.moved||[]);gone=list.filter(e=>(delPlan(e).paths).every(p=>moved.has(p)));
     $('#status').textContent=`Moved ${plural(gone.length,'event')} to ${r.dest||'the chosen folder'}`+(gone.length<list.length?` · ${list.length-gone.length} stayed on the drive`:'');
   }else{
     try{if(await rootH.queryPermission({mode:'readwrite'})!=='granted'&&await rootH.requestPermission({mode:'readwrite'})!=='granted'){await ask('Permission needed','Moving removes files from the drive, so the browser needs permission to edit the TeslaCam folder. Nothing was moved.','OK');return}}catch{return}
     let dest;try{dest=await window.showDirectoryPicker({id:'teslacam-export',mode:'readwrite',startIn:'videos'})}catch{return}
-    if(hitCur)releaseVideos();const dirs=new Map([['',dest]]);let k=0;const total=list.reduce((a,e)=>a+expFiles(e).length,0);
+    if(await sameSpot(dest)){await ask('Choose another folder','The footage is already in that place, so there is nothing to move. Choose a folder on another drive or your NAS. Nothing was changed.','OK');return}
+    if(hitCur)releaseVideos();const dirs=new Map([['',dest]]);let k=0,exist=0;const total=list.reduce((a,e)=>a+expFiles(e).length,0);
     const dirFor=async rel=>{if(dirs.has(rel))return dirs.get(rel);const i=rel.lastIndexOf('/'),parent=await dirFor(i<0?'':rel.slice(0,i));const h=await parent.getDirectoryHandle(rel.slice(i+1),{create:true});dirs.set(rel,h);return h};
-    for(const e of list){let good=true;
-      for(const [rel,f] of expFiles(e)){k++;$('#status').textContent=`Moving… ${k} of ${total} files`;
-        try{const i=rel.lastIndexOf('/'),d=await dirFor(i<0?'':rel.slice(0,i)),fh=await d.getFileHandle(rel.slice(i+1),{create:true});
+    for(const e of list){let good=true;const made=[],files=expFiles(e);
+      for(const [rel,f] of files){k++;if(!good)continue;$('#status').textContent=`Moving… ${k} of ${total} files`;
+        try{const i=rel.lastIndexOf('/'),name=rel.slice(i+1),d=await dirFor(i<0?'':rel.slice(0,i));
+          // never write over a file that's already there: it could be the original itself, or someone's only copy
+          if(await d.getFileHandle(name).then(()=>true,err=>{if(err.name==='NotFoundError')return false;throw err})){good=false;exist++;continue}
+          const fh=await d.getFileHandle(name,{create:true});made.push([d,name]);
           await f.stream().pipeTo(await fh.createWritable());if((await fh.getFile()).size!==f.size)good=false}catch{good=false}}
-      if(good){const failed=await fsaDelete(delPlan(e).paths);if(failed&&!failed.length)gone.push(e)}}
-    $('#status').textContent=`Moved ${plural(gone.length,'event')} to “${dest.name}”`+(gone.length<list.length?` · ${list.length-gone.length} stayed on the drive`:'');
+      if(!good){for(const [d,name] of made)try{await d.removeEntry(name)}catch{}continue}
+      // remove only the files that were copied and checked; the event folder goes only if nothing else is left in it
+      const failed=await fsaDelete(files.map(x=>x[0]));
+      if(failed&&!failed.length){gone.push(e);const i=e.dir.lastIndexOf('/');if(e.isEv&&i>0)try{await dirH.get(e.dir.slice(0,i)).removeEntry(e.dir.slice(i+1))}catch{}}}
+    $('#status').textContent=`Moved ${plural(gone.length,'event')} to “${dest.name}”`+(gone.length<list.length?` · ${list.length-gone.length} stayed on the drive`+(exist?' (already in that folder)':''):'');
   }
   dropEvents(gone,cur,hitCur,idx)}
 const stamp=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}_${String(d.getHours()).padStart(2,'0')}-${String(d.getMinutes()).padStart(2,'0')}-${String(d.getSeconds()).padStart(2,'0')}`;
 async function copyEvents(list){
   if(!list.length||!mode())return;if(mode()==='fsa')return fsaExport(list);if(mode()==='zip')return zipExport(list);
-  const items=list.map(e=>({paths:e.isEv?[e.dir]:delPlan(e).paths,keepPath:true}));
+  const items=list.map(e=>({paths:delPlan(e).paths,keepPath:true}));
   const bytes=list.reduce((a,e)=>a+evBytes(e),0),prev=$('#status').textContent;
   $('#status').textContent=`Choose where to copy ${plural(list.length,'event')} (${fmtSize(bytes)})…`;
   let r;try{r=await NATIVE.postMessage({action:'copy',items,bytes})}catch(err){$('#status').textContent=prev;await ask("Couldn't copy",String(err&&err.message||err),'OK');return}
@@ -571,6 +587,7 @@ const expFiles=e=>{const out=[];for(const s of e.segs)for(const c in s.files)out
 async function uniqueName(dir,base){let n=1,name=base;for(;;){try{await dir.getDirectoryHandle(name);n++;name=`${base} ${n}`}catch{return name}}}
 async function fsaExport(list){
   let dest;try{dest=await window.showDirectoryPicker({id:'teslacam-export',mode:'readwrite',startIn:'videos'})}catch{return}
+  if(await sameSpot(dest)){await ask('Choose another folder','The footage is already in that place. Choose a folder somewhere else for the copy.','OK');return}
   const files=list.flatMap(expFiles),dirs=new Map([['',dest]]);let k=0,bad=0;
   const dirFor=async rel=>{if(dirs.has(rel))return dirs.get(rel);const i=rel.lastIndexOf('/'),parent=await dirFor(i<0?'':rel.slice(0,i));
     const h=await parent.getDirectoryHandle(rel.slice(i+1),{create:true});dirs.set(rel,h);return h};
@@ -612,7 +629,7 @@ function renderStore(){const el=$('#store');if(!events.length){el.hidden=true;re
   el.innerHTML=`<div class="sbar">${ks.map(k=>`<i style="width:${by[k].b/cap*100}%;background:${col[k]}"></i>`).join('')}</div>`
     +`<div class="sline">${disk&&disk.total?`<b>${fmtSize(disk.free)} free</b> of ${fmtSize(disk.total)} on the drive`:`<b>${fmtSize(used)}</b> of footage`}</div>`
     +`<div class="slegend">${ks.map(k=>`<span><i style="background:${col[k]}"></i>${k} ${fmtSize(by[k].b)} · ${by[k].n}</span>`).join('')}</div>`
-    +(events.some(e=>e.type!=='Sentry'&&!e.telFinished)?`<button class="btn" id="scan">${scanning?'Scanning…':'Find hard braking in all drives'}</button>`:'')}
+    +(scanning||toScan().length?`<button class="btn" id="scan">${scanning?'Scanning…':'Find hard braking in all drives'}</button>`:'')}
 $('#store').addEventListener('click',x=>{if(x.target.closest('#scan'))scanAll()});
 function updSel(){$('#selBar').hidden=!selMode;if(!selMode)return;let b=0;for(const e of sel)b+=evBytes(e);
   $('#selInfo').textContent=sel.size?`${plural(sel.size,'event')} selected · ${fmtSize(b)}`:'Tap events to select them';
@@ -653,13 +670,17 @@ function showFlags(){const m=$('#moments'),f=(ev&&ev.flags)||[];m.hidden=!f.leng
     return`<button class="mo ${x.k}" data-m="${i}"><i></i><b>${esc(fmtT(w))}</b><span>${what}</span></button>`}).join('')}
 $('#mList').onclick=x=>{const b=x.target.closest('[data-m]');if(b&&ev&&ev.flags){seek(Math.max(0,fg(ev,ev.flags[+b.dataset.m])-3))}};
 // Scan every drive (not Sentry: the car is parked, so there is no drive data)
-let scanning=false;
-async function scanAll(){if(scanning){scanning=false;return}scanning=true;const btn=$('#scan');
-  const todo=events.filter(e=>e.type!=='Sentry'&&!e.telFinished),total=todo.length;let k=0;
-  for(const e of todo){if(!scanning||!events.includes(e))break;k++;btn.textContent=`Scanning ${k} of ${total}… (tap to stop)`;
-    for(const s of e.segs){if(!scanning)break;await ensureTel(e,s)}if(!scanning)break;
-    e.telFinished=true;analyze(e);renderList()}
-  scanning=false;renderStore()}
+let scanning=false,scanJob=0;
+const toScan=()=>events.filter(e=>e.type!=='Sentry'&&!e.telFinished&&!e.scanned);
+async function scanAll(){if(scanning){scanning=false;return}scanning=true;const my=++scanJob,on=()=>scanning&&my===scanJob;
+  const todo=toScan(),total=todo.length;let k=0;
+  for(const e of todo){if(!on()||!events.includes(e))break;k++;const btn=$('#scan');if(btn)btn.textContent=`Scanning ${k} of ${total}… (tap to stop)`;
+    for(const s of e.segs){if(!on())break;await ensureTel(e,s)}if(!on())break;
+    e.telFinished=true;analyze(e);
+    // keep only the findings: the full data of every drive would fill the memory. It's read again when the event is opened
+    if(e!==ev&&e.telAny){for(const s of e.segs)s.tel=s.telP=null;e.telFinished=false;e.telDone=0;e.scanned=true}
+    renderList()}
+  if(my===scanJob){scanning=false;renderStore()}}
 
 function markOn(){for(const r of document.querySelectorAll('#list .ev.on'))r.classList.remove('on');const i=events.indexOf(ev);const r=i>=0&&document.querySelector(`#list .ev[data-i="${i}"]`);if(r)r.classList.add('on')}
 function renderList(){
@@ -738,11 +759,12 @@ function select(e){
 }
 
 function load(i,t){
+  for(const c of CAMS)tiles[c].bad=false;
   const my=++token;seg=i;for(const u of urls)URL.revokeObjectURL(u);urls=[];
   const s=ev.segs[i],mc=master();
   for(const c of CAMS){const {el,v}=tiles[c],f=ev.cams.includes(c)&&s.files[c];el.querySelector('.msg').textContent='No footage from this camera';
     if(!f){if(v.getAttribute('src')){v.removeAttribute('src');v.load()}el.classList.toggle('none',ev.cams.includes(c));continue}
-    tiles[c].bad=false;const u=URL.createObjectURL(f);urls.push(u);el.classList.remove('none');
+    const u=URL.createObjectURL(f);urls.push(u);el.classList.remove('none');
     v.addEventListener('loadedmetadata',()=>{if(my!==token)return;
       if(c===mc&&isFinite(v.duration)&&Math.abs((s.d||0)-v.duration)>0.5){s.d=v.duration;timing(ev);drawTicks()}
       try{v.currentTime=Math.max(0,Math.min(t,v.duration-0.05))}catch{}
@@ -771,7 +793,7 @@ function seek(g){
 
 function setIcon(){$('#pIcon').setAttribute('d',playing?'M4 2h4v14H4zM10 2h4v14h-4z':'M4 2l12 7-12 7z');$('#bPlay').setAttribute('aria-label',playing?'Pause':'Play')}
 function play(){if(!ev)return;const m=tiles[master()].v;if(seg===ev.segs.length-1&&m.ended)seek(0);playing=true;
-  for(const c of ev.cams){const v=tiles[c].v;if(v.getAttribute('src')&&!v.ended)v.play().catch(()=>{})}setIcon()}
+  if(allBad())skipBad();else for(const c of ev.cams){const v=tiles[c].v;if(v.getAttribute('src')&&!v.ended)v.play().catch(()=>{})}setIcon()}
 function pause(){playing=false;for(const c of CAMS)tiles[c].v.pause();setIcon()}
 const step=d=>{pause();seek(cur()+d)};
 
@@ -796,7 +818,8 @@ tl.addEventListener('pointercancel',()=>{dragging=false});
 $('#bPlay').onclick=()=>playing?pause():play();
 $('#bBack').onclick=()=>seek(cur()-10);$('#bFwd').onclick=()=>seek(cur()+10);
 $('#bPrevF').onclick=()=>step(-1/30);$('#bNextF').onclick=()=>step(1/30);
-$('#speed').onchange=e=>{rate=+e.target.value;for(const c of CAMS){tiles[c].v.playbackRate=rate;tiles[c].v.defaultPlaybackRate=rate}};
+const setRate=r=>{rate=r;for(const c of CAMS){tiles[c].v.playbackRate=r;tiles[c].v.defaultPlaybackRate=r}};
+$('#speed').onchange=e=>setRate(+e.target.value);
 $('#bDel').onclick=()=>delEvents([ev]);$('#bMove').onclick=()=>moveEvents([ev]);$('#bCopy').onclick=()=>copyEvents([ev]);
 // Brightness boost for night footage: display only, files are untouched
 // Shadow-lifting tone curves (like iOS Brilliance): dark areas come up a lot, highlights are protected
@@ -923,13 +946,17 @@ function vSlots(){const g=GRID[$('#vCam').value];$('#vGrid').hidden=!g;if(!g)ret
   $('#vSlots').innerHTML=g.lab.map((l,i)=>`<div class="vrow"><label for="vG${i}">${l}</label><select class="btn" id="vG${i}">${vCams.map(c=>`<option value="${c}"${c===want[i]?' selected':''}>${esc(camLabel(c))}</option>`).join('')}${mapOpt}<option value=""${want[i]?'':' selected'}>Empty</option></select></div>`).join('')}
 $('#vCam').addEventListener('change',vSlots);
 async function startVideoExport(){
+  if(vjob)return;const job=vjob={stop:false},r0=rate;setRate(1);  // always record at normal speed
+  try{await recordVideo(job)}catch(err){pause();$('#status').textContent="Couldn't record the video: "+String(err&&err.message||err)}
+  finally{vjob=null;setRate(r0);try{$('#vdlg').close()}catch{}}}
+async function recordVideo(job){
   const sel=$('#vCam').value,G=GRID[sel],grid=!!G,cols=G?G.cols:1,len=+$('#vLen').value,withBar=$('#vBar').checked;
   // grid: the camera picked for each place
   const slots=grid?G.want.map((_,i)=>$('#vG'+i).value||null):[sel];
   const camSlots=slots.filter(c=>c&&c!=='map');
-  if(grid&&!camSlots.length){$('#status').textContent='Pick at least one camera for the grid';try{$('#vdlg').close()}catch{}return}
+  if(grid&&!camSlots.length){$('#status').textContent='Pick at least one camera for the grid';return}
   const cam=grid?camSlots[0]:sel;
-  if(grid)layout='grid';else{layout='focus';mainCam=cam}arrange();$('#vForm').hidden=true;$('#vProg').hidden=false;
+  if(grid)layout='grid';else{layout='focus';mainCam=cam}arrange();$('#vForm').hidden=true;$('#vProg').hidden=false;$('#vProgText').textContent='Getting ready…';$('#vProgBar').style.width='0';
   const tr=trimRange(),lim=NATIVE?120:300;
   if(tr){seek(tr.a);await new Promise(r=>{const t0=performance.now(),w=()=>{const m=tiles[master()].v;if((m.readyState>=2&&Math.abs(cur()-tr.a)<0.4)||performance.now()-t0>4000)r();else setTimeout(w,50)};w()})}
   await Promise.all(camSlots.map(c=>{const v=tiles[c].v;return v.readyState>=2?0:new Promise(r=>{v.addEventListener('loadeddata',r,{once:true});setTimeout(r,3000)})}));
@@ -943,13 +970,10 @@ async function startVideoExport(){
   const {TW,TH,W,H,B}=sz;
   const cv=document.createElement('canvas');cv.width=W;cv.height=H+B;const x=cv.getContext('2d');x.fillStyle='#000';x.fillRect(0,0,W,H+B);
   const MAP=slots.includes('map')?(($('#vProgText').textContent='Loading the map…'),await buildMap(TW,TH,cur(),tr?Math.min(tr.b,cur()+lim):Math.min(ev.total,cur()+len))):null;
-  const types=['video/mp4;codecs=avc1.640028','video/mp4;codecs=avc1','video/mp4','video/webm;codecs=vp9','video/webm'],type=types.find(t=>MediaRecorder.isTypeSupported(t))||'';
-  const rec=new MediaRecorder(cv.captureStream(30),{mimeType:type||undefined,videoBitsPerSecond:Math.round(W*(H+B)*30*0.08)}),chunks=[];
-  rec.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push(e.data)};
-  const g0=cur(),gEnd=tr?Math.min(tr.b,g0+lim):Math.min(ev.total,g0+len),s0=ev.segs[seg],when0=new Date(s0.t.getTime()+(tiles[master()].v.currentTime||0)*1000),meta=ev.meta||{},job={stop:false};vjob=job;rec.onerror=()=>{job.stop=true;job.err=true};
+  if(job.stop){$('#status').textContent='Export cancelled';return}
+  const g0=cur(),gEnd=tr?Math.min(tr.b,g0+lim):Math.min(ev.total,g0+len),s0=ev.segs[seg],when0=new Date(s0.t.getTime()+(tiles[master()].v.currentTime||0)*1000),meta=ev.meta||{};
   const night=+$('#bright').value||0,useFilter=night&&('filter' in x);
-  rec.start(500);play();
-  await new Promise(done=>{const step=()=>{if(job.stop||!playing||cur()>=gEnd-0.02){done();return}
+  const draw=()=>{
       const s=ev.segs[seg];
       slots.forEach((c,i)=>{const X=(i%cols)*TW,Y=Math.floor(i/cols)*TH;
         if(c==='map'){drawMap(x,X,Y,TW,TH,MAP,telAt(s,tiles[master()].v.currentTime||0));return}
@@ -963,9 +987,22 @@ async function startVideoExport(){
             rr(x,X+pad,Y+pad,lw,fs*1.7,fs*0.5);x.fillStyle='rgba(0,0,0,.55)';x.fill();x.fillStyle='#fff';x.fillText(lab,X+pad*2,Y+pad+fs*0.87)}}});
       if(grid){x.fillStyle='#000';for(let k=1;k<cols;k++)x.fillRect(k*TW-1,0,2,H);x.fillRect(0,TH-1,W,2)}
       if(B){const t=tiles[master()].v.currentTime||0;drawBar(x,W,H,B,telAt(s,t),new Date(s.t.getTime()+t*1000),meta)}
+  };
+  draw();  // first frame in place before recording starts, so the video doesn't open on black
+  const types=['video/mp4;codecs=avc1.640028','video/mp4;codecs=avc1','video/mp4','video/webm;codecs=vp9','video/webm'],type=types.find(t=>MediaRecorder.isTypeSupported(t))||'';
+  const rec=new MediaRecorder(cv.captureStream(30),{mimeType:type||undefined,videoBitsPerSecond:Math.round(W*(H+B)*30*0.08)}),chunks=[];
+  rec.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push(e.data)};
+  rec.onerror=()=>{job.stop=true;job.err=true};
+  // between one-minute files the next clips need a moment to load: hold the recording instead of filming the gap
+  const ready=()=>camSlots.every(c=>{const f=ev.segs[seg].files[c],t=tiles[c];return!f||t.bad||t.v.readyState>=2});let held=0,inSeg=seg;
+  rec.start(500);play();
+  await new Promise(done=>{const step=()=>{if(job.stop||!playing||cur()>=gEnd-0.02){done();return}
+      const now=performance.now();
+      if(seg!==inSeg&&!ready()&&(!held||now-held<5000)){if(!held){held=now;if(rec.state==='recording')rec.pause()}requestAnimationFrame(step);return}
+      draw();if(rec.state==='paused')rec.resume();inSeg=seg;held=0;
       const pr=Math.min(1,(cur()-g0)/(gEnd-g0||1));$('#vProgBar').style.width=(pr*100)+'%';$('#vProgText').textContent=`Recording ${grid?'the grid':camLabel(cam)}… ${Math.round(cur()-g0)} of ${Math.round(gEnd-g0)} s`;
       requestAnimationFrame(step)};requestAnimationFrame(step)});
-  pause();await new Promise(r=>{rec.onstop=r;rec.stop()});vjob=null;
+  pause();if(rec.state!=='inactive')await new Promise(r=>{rec.onstop=r;rec.stop()});
   const ext=(rec.mimeType||type).includes('mp4')?'mp4':'webm',blob=new Blob(chunks,{type:rec.mimeType||type||'video/webm'});
   $('#vProgText').textContent=`Saving ${fmtSize(blob.size)}…`;try{$('#vdlg').close()}catch{}
   if(!blob.size||job.err){$('#status').textContent=hi?"Couldn't record at High quality on this device. Try Standard.":"Couldn't record the video";return}
@@ -973,8 +1010,9 @@ async function startVideoExport(){
 $('#bVid').onclick=openVideoExport;
 $('#vNo').onclick=()=>{try{$('#vdlg').close()}catch{}};
 $('#vGo').onclick=()=>startVideoExport();
-$('#vStop').onclick=()=>{if(vjob)vjob.stop=true};
-$('#vdlg').addEventListener('cancel',e=>{e.preventDefault();if(vjob)vjob.stop=true;else try{$('#vdlg').close()}catch{}});
+const stopExport=()=>{if(vjob){vjob.stop=true;$('#vProgText').textContent='Stopping…'}};
+$('#vStop').onclick=stopExport;
+$('#vdlg').addEventListener('cancel',e=>{e.preventDefault();if(vjob)stopExport();else try{$('#vdlg').close()}catch{}});
 // ---- Theme: Auto follows Claude's setting when inside Claude, otherwise the system ----
 const mqLight=window.matchMedia?matchMedia('(prefers-color-scheme: light)'):null;
 let themeMode='auto';try{themeMode=localStorage.getItem('tc-theme')||'auto'}catch{}
@@ -995,7 +1033,7 @@ $('#list').onclick=e=>{const b=e.target.closest('[data-i]');if(!b)return;const x
 
 function nav(d){const vis=events.filter(matchF),i=vis.indexOf(ev),n=vis[i+d];if(n){pause();select(n)}}
 addEventListener('keydown',e=>{
-  if(!ev||e.target.matches('select,input')||e.metaKey||e.ctrlKey)return;const k=e.key;
+  if(!ev||document.querySelector('dialog[open]')||e.target.matches('select,input')||e.metaKey||e.ctrlKey)return;const k=e.key;
   if(k===' '&&e.target.tagName==='BUTTON')return;
   const act={' ':()=>playing?pause():play(),k:()=>playing?pause():play(),ArrowRight:()=>seek(cur()+5),ArrowLeft:()=>seek(cur()-5),',':()=>step(-1/30),'.':()=>step(1/30),ArrowUp:()=>nav(-1),ArrowDown:()=>nav(1),s:()=>snapshot(),i:()=>setTrim(false),o:()=>setTrim(true),b:()=>setBright((+$('#bright').value+1)%4)}[k];
   if(act){e.preventDefault();act()}
