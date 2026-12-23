@@ -4,7 +4,7 @@ View, manage and export your Tesla dashcam and Sentry footage, right in your bro
 
 **Use it:** https://jerometan1.github.io/teslacam-ph/
 
-Made by [Jerome Tan](https://github.com/jerometan1) · Built with [Claude](https://claude.ai) · **Version 1.22**
+Made by [Jerome Tan](https://github.com/jerometan1) · Built with [Claude](https://claude.ai) · **Version 1.23**
 
 ## Features
 
@@ -18,7 +18,14 @@ Made by [Jerome Tan](https://github.com/jerometan1) · Built with [Claude](https
 - **Manage the drive.** Storage overview, multi-select, Export, Move (copy, verify, then remove, e.g. to a NAS) and Delete. Exports keep Tesla's folder layout.
 - **Light and dark themes**, and it installs as an app.
 
-## What's new in 1.22
+## What's new in 1.23
+
+- **One job at a time.** While footage is being moved, copied or deleted, the rest of the app is switched off, and closing the tab asks first. Before, opening another folder during a move could remove the new copies instead of the originals.
+- **Clearer result** when a drive can't be written to: the app says the footage was copied but the originals couldn't be removed.
+- **Safari:** exported videos now include Night view and the dark map.
+- **Export video** waits when you switch to another tab and carries on when you come back.
+
+## What was new in 1.22
 
 - **Move is safer (Chrome and Edge).** An original is removed only when a separate, checked copy of it exists. Move now refuses a destination where the footage already is (before, this could delete the footage), never writes over existing files, and leaves any file it didn't copy on the drive.
 - **Export video:** always records at normal speed whatever the playback speed, ignores keyboard shortcuts while recording, no longer flashes black where one-minute files join, and Stop works while the export is getting ready.
@@ -83,7 +90,7 @@ Needs Xcode Command Line Tools (`xcode-select --install`). The script builds **T
 
 ## Privacy
 
-Everything runs on your own computer. Videos are read straight from your drive and are never uploaded. The only outside requests are map pictures (CARTO / OpenStreetMap) and the page font.
+Everything runs on your own computer. Videos are read straight from your drive and are never uploaded. The only outside requests are map pictures (OpenStreetMap, or CARTO when a key is set) and the page font. Asking for map pictures shows the map service roughly which area the map covers.
 
 ## Repository layout
 

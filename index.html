@@ -2,7 +2,7 @@
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>TeslaCam PH</title>
 <meta name="author" content="Jerome Tan">
-<meta name="version" content="1.22">
+<meta name="version" content="1.23">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/favicon-32.png" sizes="32x32">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -67,6 +67,7 @@ main{display:none;grid-template-columns:minmax(0,1fr) 340px;min-height:calc(100v
 body.has main{display:grid}body.has #empty{display:none}
 #stage{padding:14px max(1.5vw,10px)}
 #stage:fullscreen{background:#000;overflow:auto;padding:12px}
+body.busy main{opacity:.5}
 #encNote{position:relative;margin:0 0 12px;padding:14px 44px 14px 16px;border-radius:12px;background:rgba(229,56,59,.12);border:1px solid rgba(229,56,59,.45);font-size:14px;line-height:1.45;color:var(--ink)}
 #encNote p{margin:6px 0}#encNote ul{margin:6px 0 0;padding-left:18px}#encNote li{margin:4px 0}#encNote a{color:inherit}
 .encx{position:absolute;top:8px;right:8px;width:28px;height:28px;border:0;border-radius:8px;background:transparent;color:var(--mut);font-size:15px;cursor:pointer}.encx:hover{background:var(--chip)}
@@ -177,7 +178,7 @@ body.sel .ev.on{border-left-color:transparent}
       <li>Export video clips of any camera, or a grid of four or six cameras you choose, trimmed to the exact start and end you set, with an optional drive data bar: gear, speed, turn signals, steering, pedals, Autopilot and g-force</li>
       <li>On iPhone or iPad, use Open folder (iPadOS 18.4 or newer) or Pick clip files</li>
     </ul>
-    <p class="indep">TeslaCam PH v1.22 · Made by <a href="https://github.com/jerometan1" target="_blank" rel="noopener">Jerome Tan</a> · Built with <a href="https://claude.ai" target="_blank" rel="noopener">Claude</a><br>TeslaCam PH is an independent project and is not affiliated with Tesla, Inc.</p>
+    <p class="indep">TeslaCam PH v1.23 · Made by <a href="https://github.com/jerometan1" target="_blank" rel="noopener">Jerome Tan</a> · Built with <a href="https://claude.ai" target="_blank" rel="noopener">Claude</a><br>TeslaCam PH is an independent project and is not affiliated with Tesla, Inc.</p>
   </div>
   <svg viewBox="0 0 400 440" aria-hidden="true">
     <defs>
@@ -276,7 +277,7 @@ body.sel .ev.on{border-left-color:transparent}
     <div class="vrow" id="vLenRow"><label for="vLen">Length</label><select class="btn" id="vLen"><option value="10">10 seconds</option><option value="30" selected>30 seconds</option><option value="60">1 minute</option><option value="120">2 minutes</option><option value="300">5 minutes</option></select></div>
     <label class="vchk"><input type="checkbox" id="vBar" checked> Include drive data (gear, speed, signals, steering, pedals, Autopilot, g-force) in a bar below the video</label>
     <div class="row"><button class="btn" id="vNo">Cancel</button><button class="btn pri" id="vGo">Export</button></div></div>
-  <div id="vProg" hidden><p id="vProgText">Recording…</p><div class="sbar"><i id="vProgBar" style="width:0;background:var(--red)"></i></div><p class="vnote">Keep this window visible while it records.</p>
+  <div id="vProg" hidden><p id="vProgText">Recording…</p><div class="sbar"><i id="vProgBar" style="width:0;background:var(--red)"></i></div><p class="vnote">If you switch away, the recording waits until you come back.</p>
     <div class="row"><button class="btn" id="vStop">Stop</button></div></div></dialog>
 <dialog id="dlg"><h3 id="dlgTitle">Delete this event?</h3><p id="dlgText"></p>
   <div class="row"><button class="btn" id="dlgNo">Cancel</button><button class="btn danger" id="dlgYes">Move to Trash</button></div></dialog>
@@ -500,6 +501,14 @@ function delPlan(e){const paths=[];let bytes=0,n=0;for(const s of e.segs)for(con
 const fmtSize=b=>b>=1e9?(b/1e9).toFixed(1)+' GB':Math.max(1,Math.round(b/1e6))+' MB';
 // ---- Manager: delete, copy to Mac, multi-select, storage overview ----
 let selMode=false,disk=null,nFiles=0;const sel=new Set();
+// While footage is being moved, copied or deleted, the rest of the app is switched off: opening another folder
+// or starting a second job midway would make the app work on the wrong files
+let busy=false;
+function lock(on){busy=on;document.body.classList.toggle('busy',on);for(const el of document.querySelectorAll('main,header button,header select'))el.inert=on}
+const alone=fn=>async list=>{if(busy||vjob)return;lock(true);try{await fn(list)}finally{lock(false)}};
+const canOpen=()=>{if(!busy&&!vjob)return true;$('#status').textContent='Wait for the current job to finish, then open the folder again';return false};
+// 4: closing the page midway leaves half-copied files behind, so ask first
+addEventListener('beforeunload',e=>{if(busy||vjob){e.preventDefault();e.returnValue=''}});
 const plural=(n,w)=>`${n} ${w}${n===1?'':'s'}`;
 const evBytes=e=>e.bytes??(e.bytes=e.segs.reduce((a,s)=>a+Object.values(s.files).reduce((b,f)=>b+f.size,0),0));
 const shown=()=>events.filter(matchF);
@@ -512,7 +521,7 @@ async function fsaDelete(paths){
   const failed=[];for(const p of paths){const i=p.lastIndexOf('/'),par=dirH.get(p.slice(0,i));try{await par.removeEntry(p.slice(i+1),{recursive:true})}catch{failed.push(p)}}return failed}
 async function runDelete(paths,perm){if(mode()==='fsa')return fsaDelete(paths);try{const r=await NATIVE.postMessage({action:'delete',paths,permanent:perm});return(r&&r.failed)||[]}
   catch(err){await ask("Couldn't delete",String(err&&err.message||err),'OK');return null}}
-async function delEvents(list){
+const delEvents=alone(async list=>{
   if(!canDel()||!list.length)return;let bytes=0,n=0;const paths=[],owner=new Map();
   for(const e of list){const d=delPlan(e);bytes+=d.bytes;n+=d.n;for(const p of d.paths){paths.push(p);owner.set(p,e)}}
   const e0=list[0],one=list.length===1;
@@ -528,14 +537,14 @@ async function delEvents(list){
   $('#status').textContent=`Deleted ${plural(gone.length,'event')}`+(bad.size?` · ${bad.size} not deleted`:'')+` · ${plural(events.length,'event')} left`;
   if(!events.length){ev=null;selMode=false;document.body.classList.remove('has','sel');renderStore();return}
   renderList();if(hitCur)select(events.includes(cur)?cur:events[Math.min(Math.max(idx,0),events.length-1)]);
-  updSel();refreshDisk()}
+  updSel();refreshDisk()});
 function dropEvents(gone,cur,hitCur,idx){
   for(const e of gone){const i=events.indexOf(e);if(i>=0)events.splice(i,1);sel.delete(e)}
   if(!events.length){ev=null;selMode=false;document.body.classList.remove('has','sel');renderStore();return}
   renderList();if(hitCur)select(events.includes(cur)?cur:events[Math.min(Math.max(idx,0),events.length-1)]);
   updSel();renderStore();refreshDisk()}
 // ---- Move: copy to a chosen folder (e.g. a NAS), check every file, then remove the originals ----
-async function moveEvents(list){
+const moveEvents=alone(async list=>{
   if(!canDel()||!list.length)return;const bytes=list.reduce((a,e)=>a+evBytes(e),0);
   const ok=await ask(list.length===1?'Move this event?':`Move ${list.length} events?`,
     `${fmtSize(bytes)} will be copied to a folder you choose, such as a NAS, keeping Tesla's folder layout. Each file is checked after copying, and only then removed from this drive. Anything that doesn't check out stays on the drive.`,'Choose folder…');
@@ -551,7 +560,7 @@ async function moveEvents(list){
     try{if(await rootH.queryPermission({mode:'readwrite'})!=='granted'&&await rootH.requestPermission({mode:'readwrite'})!=='granted'){await ask('Permission needed','Moving removes files from the drive, so the browser needs permission to edit the TeslaCam folder. Nothing was moved.','OK');return}}catch{return}
     let dest;try{dest=await window.showDirectoryPicker({id:'teslacam-export',mode:'readwrite',startIn:'videos'})}catch{return}
     if(await sameSpot(dest)){await ask('Choose another folder','The footage is already in that place, so there is nothing to move. Choose a folder on another drive or your NAS. Nothing was changed.','OK');return}
-    if(hitCur)releaseVideos();const dirs=new Map([['',dest]]);let k=0,exist=0;const total=list.reduce((a,e)=>a+expFiles(e).length,0);
+    if(hitCur)releaseVideos();const dirs=new Map([['',dest]]);let k=0,exist=0,kept=0;const total=list.reduce((a,e)=>a+expFiles(e).length,0);
     const dirFor=async rel=>{if(dirs.has(rel))return dirs.get(rel);const i=rel.lastIndexOf('/'),parent=await dirFor(i<0?'':rel.slice(0,i));const h=await parent.getDirectoryHandle(rel.slice(i+1),{create:true});dirs.set(rel,h);return h};
     for(const e of list){let good=true;const made=[],files=expFiles(e);
       for(const [rel,f] of files){k++;if(!good)continue;$('#status').textContent=`Moving… ${k} of ${total} files`;
@@ -563,25 +572,29 @@ async function moveEvents(list){
       if(!good){for(const [d,name] of made)try{await d.removeEntry(name)}catch{}continue}
       // remove only the files that were copied and checked; the event folder goes only if nothing else is left in it
       const failed=await fsaDelete(files.map(x=>x[0]));
-      if(failed&&!failed.length){gone.push(e);const i=e.dir.lastIndexOf('/');if(e.isEv&&i>0)try{await dirH.get(e.dir.slice(0,i)).removeEntry(e.dir.slice(i+1))}catch{}}}
-    $('#status').textContent=`Moved ${plural(gone.length,'event')} to “${dest.name}”`+(gone.length<list.length?` · ${list.length-gone.length} stayed on the drive`+(exist?' (already in that folder)':''):'');
+      if(!failed||failed.length)kept++;else{gone.push(e);const i=e.dir.lastIndexOf('/');if(e.isEv&&i>0)try{await dirH.get(e.dir.slice(0,i)).removeEntry(e.dir.slice(i+1))}catch{}}}
+    const left=list.length-gone.length-kept;
+    $('#status').textContent=[gone.length||!kept?`Moved ${plural(gone.length,'event')} to “${dest.name}”`:'',
+      kept?`Copied ${plural(kept,'event')} to “${dest.name}”, but the originals couldn't be removed from this drive`:'',
+      left?`${left} stayed on the drive`+(exist?' (already in that folder)':''):''].filter(Boolean).join(' · ');
   }
-  dropEvents(gone,cur,hitCur,idx)}
+  dropEvents(gone,cur,hitCur,idx)});
 const stamp=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}_${String(d.getHours()).padStart(2,'0')}-${String(d.getMinutes()).padStart(2,'0')}-${String(d.getSeconds()).padStart(2,'0')}`;
-async function copyEvents(list){
-  if(!list.length||!mode())return;if(mode()==='fsa')return fsaExport(list);if(mode()==='zip')return zipExport(list);
+const copyEvents=list=>mode()==='zip'?(list.length?zipExport(list):null):copyOut(list);
+const copyOut=alone(async list=>{
+  if(!list.length||!mode())return;if(mode()==='fsa')return fsaExport(list);
   const items=list.map(e=>({paths:delPlan(e).paths,keepPath:true}));
   const bytes=list.reduce((a,e)=>a+evBytes(e),0),prev=$('#status').textContent;
   $('#status').textContent=`Choose where to copy ${plural(list.length,'event')} (${fmtSize(bytes)})…`;
   let r;try{r=await NATIVE.postMessage({action:'copy',items,bytes})}catch(err){$('#status').textContent=prev;await ask("Couldn't copy",String(err&&err.message||err),'OK');return}
   if(!r||r.cancelled){$('#status').textContent=prev;return}
-  const f=(r.failed||[]).length;$('#status').textContent=f?`Copied, but ${plural(f,'item')} failed`:`Copied ${plural(list.length,'event')} to ${r.dest||'your Mac'}`}
+  const f=(r.failed||[]).length;$('#status').textContent=f?`Copied, but ${plural(f,'item')} failed`:`Copied ${plural(list.length,'event')} to ${r.dest||'your Mac'}`});
 // --- Chrome/Edge: open the folder with read access, ask for edit access only when deleting ---
 async function openFSA(){let h;try{h=await window.showDirectoryPicker({id:'teslacam',mode:'read'})}catch(e){if(e&&e.name!=='AbortError')fDir.click();return}
-  $('#status').textContent='Reading…';const out=[];dirH=new Map();
-  const walkH=async(d,path)=>{dirH.set(path,d);for await(const [name,ent] of d.entries()){if(ent.kind==='directory')await walkH(ent,path+'/'+name);else if(want(name)){try{out.push({path:path+'/'+name,file:await ent.getFile()})}catch{}}}};
+  $('#status').textContent='Reading…';const out=[],dh=new Map();
+  const walkH=async(d,path)=>{dh.set(path,d);for await(const [name,ent] of d.entries()){if(ent.kind==='directory')await walkH(ent,path+'/'+name);else if(want(name)){try{out.push({path:path+'/'+name,file:await ent.getFile()})}catch{}}}};
   try{await walkH(h,h.name)}catch(err){$('#status').textContent="Couldn't read that folder";return}
-  rootH=h;srcDel=true;ingest(out)}
+  if(!canOpen())return;rootH=h;dirH=dh;srcDel=true;ingest(out)}
 const expFiles=e=>{const out=[];for(const s of e.segs)for(const c in s.files)out.push([s.paths[c]||s.files[c].name,s.files[c]]);
   if(e.metaFile)out.push([e.dir+'/event.json',e.metaFile]);if(e.thumb)out.push([e.dir+'/thumb.png',e.thumb]);return out};
 async function uniqueName(dir,base){let n=1,name=base;for(;;){try{await dir.getDirectoryHandle(name);n++;name=`${base} ${n}`}catch{return name}}}
@@ -905,9 +918,9 @@ async function buildMap(TW,TH,g0,g1){
   const tpl=CARTO_KEY?`https://basemaps.cartocdn.com/rastertiles/${dark?'dark_all':'light_all'}/{z}/{x}/{y}.png?key=${encodeURIComponent(CARTO_KEY)}`:(onSite?'https://tile.openstreetmap.org/{z}/{x}/{y}.png':null);
   const attr=tpl?(CARTO_KEY?'© OpenStreetMap contributors © CARTO':'© OpenStreetMap contributors'):'';let loaded=0;
   if(tpl){const tx0=Math.floor(ox/256),ty0=Math.floor(oy/256),tx1=Math.floor((ox+TW)/256),ty1=Math.floor((oy+TH)/256),n=2**z,jobs=[];
-    if(!CARTO_KEY&&dark)x.filter='invert(1) hue-rotate(180deg) brightness(.85) contrast(.9)';
+    const flip=!CARTO_KEY&&dark;if(flip&&CF)x.filter='invert(1) hue-rotate(180deg) brightness(.85) contrast(.9)';
     for(let ty=ty0;ty<=ty1;ty++)for(let tx=tx0;tx<=tx1;tx++){if(ty<0||ty>=n)continue;const wx=((tx%n)+n)%n;
-      jobs.push(new Promise(r=>{const im=new Image();im.crossOrigin='anonymous';im.onload=()=>{try{x.drawImage(im,tx*256-ox,ty*256-oy);loaded++}catch{}r()};im.onerror=()=>r();
+      jobs.push(new Promise(r=>{const im=new Image();im.crossOrigin='anonymous';im.onload=()=>{try{x.drawImage(flip&&!CF?darkTile(im):im,tx*256-ox,ty*256-oy);loaded++}catch{}r()};im.onerror=()=>r();
         im.src=tpl.replace('{z}',z).replace('{x}',wx).replace('{y}',ty)}))}
     await Promise.race([Promise.all(jobs),new Promise(r=>setTimeout(r,8000))]);x.filter='none'}
   // whole drive faint, the exported part bold
@@ -928,6 +941,26 @@ function drawMap(x,X,Y,TW,TH,M,p){
   // label like the cameras
   x.font=`600 ${fs}px Barlow, system-ui, sans-serif`;x.textAlign='left';x.textBaseline='middle';const lw=x.measureText('Map').width+pad*2;
   rr(x,X+pad,Y+pad,lw,fs*1.7,fs*0.5);x.fillStyle='rgba(0,0,0,.55)';x.fill();x.fillStyle='#fff';x.fillText('Map',X+pad*2,Y+pad+fs*0.87);x.restore()}
+// Safari has no canvas filters: draw Night view with WebGL there, and darken map pictures by hand
+const CF=(()=>{try{const x=document.createElement('canvas').getContext('2d');if(!('filter' in x))return false;x.filter='invert(1)';return x.filter==='invert(1)'}catch{return false}})();
+let GN=null;
+function nightGL(v,w,h,i){
+  try{if(!GN){const c=document.createElement('canvas'),g=c.getContext('webgl');if(!g)throw 0;
+      const sh=(t,src)=>{const o=g.createShader(t);g.shaderSource(o,src);g.compileShader(o);return o},p=g.createProgram();
+      g.attachShader(p,sh(g.VERTEX_SHADER,'attribute vec2 p;varying vec2 u;void main(){u=vec2(p.x*.5+.5,.5-p.y*.5);gl_Position=vec4(p,0.,1.);}'));
+      g.attachShader(p,sh(g.FRAGMENT_SHADER,'precision mediump float;varying vec2 u;uniform sampler2D t;uniform vec3 k;void main(){vec3 y=pow(texture2D(t,u).rgb,vec3(k.x));y=y*(1.+k.y)/(1.+k.y*y);gl_FragColor=vec4(mix(vec3(dot(y,vec3(.213,.715,.072))),y,k.z),1.);}'));
+      g.linkProgram(p);if(!g.getProgramParameter(p,g.LINK_STATUS))throw 0;g.useProgram(p);
+      g.bindBuffer(g.ARRAY_BUFFER,g.createBuffer());g.bufferData(g.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,1]),g.STATIC_DRAW);
+      const a=g.getAttribLocation(p,'p');g.enableVertexAttribArray(a);g.vertexAttribPointer(a,2,g.FLOAT,false,0,0);
+      g.bindTexture(g.TEXTURE_2D,g.createTexture());for(const [n,x] of [[g.TEXTURE_WRAP_S,g.CLAMP_TO_EDGE],[g.TEXTURE_WRAP_T,g.CLAMP_TO_EDGE],[g.TEXTURE_MIN_FILTER,g.LINEAR]])g.texParameteri(g.TEXTURE_2D,n,x);
+      GN={c,g,k:g.getUniformLocation(p,'k')}}
+    const {c,g,k}=GN;w=Math.round(w);h=Math.round(h);if(c.width!==w||c.height!==h){c.width=w;c.height=h}g.viewport(0,0,w,h);
+    g.uniform3f(k,BRC[i][0],BRC[i][1],[1,1,.92,.85][i]);g.texImage2D(g.TEXTURE_2D,0,g.RGB,g.RGB,g.UNSIGNED_BYTE,v);g.drawArrays(g.TRIANGLE_STRIP,0,4);return c}
+  catch{return v}}
+function darkTile(im){const c=document.createElement('canvas');c.width=c.height=256;const x=c.getContext('2d');x.drawImage(im,0,0,256,256);
+  const o=x.getImageData(0,0,256,256),d=o.data,f=v=>(Math.max(0,Math.min(255,v))*.85-127.5)*.9+127.5;
+  for(let i=0;i<d.length;i+=4){const r=255-d[i],g=255-d[i+1],b=255-d[i+2];d[i]=f(-.574*r+1.43*g+.144*b);d[i+1]=f(.426*r+.43*g+.144*b);d[i+2]=f(.426*r+1.43*g-.856*b)}
+  x.putImageData(o,0,0);return c}
 let vjob=null;
 function openVideoExport(){if(!ev)return;pause();const cams=ev.cams.filter(c=>ev.segs[seg].files[c]);
   vCams=cams;
@@ -972,7 +1005,7 @@ async function recordVideo(job){
   const MAP=slots.includes('map')?(($('#vProgText').textContent='Loading the map…'),await buildMap(TW,TH,cur(),tr?Math.min(tr.b,cur()+lim):Math.min(ev.total,cur()+len))):null;
   if(job.stop){$('#status').textContent='Export cancelled';return}
   const g0=cur(),gEnd=tr?Math.min(tr.b,g0+lim):Math.min(ev.total,g0+len),s0=ev.segs[seg],when0=new Date(s0.t.getTime()+(tiles[master()].v.currentTime||0)*1000),meta=ev.meta||{};
-  const night=+$('#bright').value||0,useFilter=night&&('filter' in x);
+  const night=+$('#bright').value||0,useFilter=night&&CF;
   const draw=()=>{
       const s=ev.segs[seg];
       slots.forEach((c,i)=>{const X=(i%cols)*TW,Y=Math.floor(i/cols)*TH;
@@ -980,7 +1013,7 @@ async function recordVideo(job){
         const vv=c&&tiles[c].v,ok=vv&&s.files[c]&&!tiles[c].bad&&vv.readyState>=2;
         x.fillStyle='#000';x.fillRect(X,Y,TW,TH);
         if(ok){const a=(vv.videoWidth||vw)/(vv.videoHeight||vh),fw=Math.min(TW,TH*a),fh=fw/a,dx=X+(TW-fw)/2,dy=Y+(TH-fh)/2;
-          x.save();if(useFilter)x.filter=VF[night];if(mirror&&(c==='back'||c.endsWith('repeater'))){x.translate(dx*2+fw,0);x.scale(-1,1)}x.drawImage(vv,dx,dy,fw,fh);x.restore()}
+          x.save();if(useFilter)x.filter=VF[night];if(mirror&&(c==='back'||c.endsWith('repeater'))){x.translate(dx*2+fw,0);x.scale(-1,1)}x.drawImage(night&&!CF?nightGL(vv,fw,fh,night):vv,dx,dy,fw,fh);x.restore()}
         if(grid){const fs=Math.round(TH*0.045),lab=c?camLabel(c):'',pad=fs*0.6;
           if(!ok){x.fillStyle='#8d939c';x.font=`500 ${fs}px Barlow, system-ui, sans-serif`;x.textAlign='center';x.textBaseline='middle';x.fillText('No video',X+TW/2,Y+TH/2)}
           if(lab){x.font=`600 ${fs}px Barlow, system-ui, sans-serif`;x.textAlign='left';x.textBaseline='middle';const lw=x.measureText(lab).width+pad*2;
@@ -992,11 +1025,12 @@ async function recordVideo(job){
   const types=['video/mp4;codecs=avc1.640028','video/mp4;codecs=avc1','video/mp4','video/webm;codecs=vp9','video/webm'],type=types.find(t=>MediaRecorder.isTypeSupported(t))||'';
   const rec=new MediaRecorder(cv.captureStream(30),{mimeType:type||undefined,videoBitsPerSecond:Math.round(W*(H+B)*30*0.08)}),chunks=[];
   rec.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push(e.data)};
-  rec.onerror=()=>{job.stop=true;job.err=true};
+  rec.onerror=()=>{job.stop=true;job.err=true};job.rec=rec;
   // between one-minute files the next clips need a moment to load: hold the recording instead of filming the gap
   const ready=()=>camSlots.every(c=>{const f=ev.segs[seg].files[c],t=tiles[c];return!f||t.bad||t.v.readyState>=2});let held=0,inSeg=seg;
   rec.start(500);play();
   await new Promise(done=>{const step=()=>{if(job.stop||!playing||cur()>=gEnd-0.02){done();return}
+      if(document.hidden){requestAnimationFrame(step);return}
       const now=performance.now();
       if(seg!==inSeg&&!ready()&&(!held||now-held<5000)){if(!held){held=now;if(rec.state==='recording')rec.pause()}requestAnimationFrame(step);return}
       draw();if(rec.state==='paused')rec.resume();inSeg=seg;held=0;
@@ -1010,6 +1044,10 @@ async function recordVideo(job){
 $('#bVid').onclick=openVideoExport;
 $('#vNo').onclick=()=>{try{$('#vdlg').close()}catch{}};
 $('#vGo').onclick=()=>startVideoExport();
+// the browser stops drawing a page nobody can see: hold the export until it's back in view
+document.addEventListener('visibilitychange',()=>{const r=vjob&&vjob.rec;if(!r||r.state==='inactive')return;
+  if(document.hidden){if(r.state==='recording')r.pause();for(const c of ev.cams)tiles[c].v.pause()}
+  else if(playing)for(const c of ev.cams){const v=tiles[c].v;if(v.getAttribute('src')&&!v.ended)v.play().catch(()=>{})}});
 const stopExport=()=>{if(vjob){vjob.stop=true;$('#vProgText').textContent='Stopping…'}};
 $('#vStop').onclick=stopExport;
 $('#vdlg').addEventListener('cancel',e=>{e.preventDefault();if(vjob)stopExport();else try{$('#vdlg').close()}catch{}});
@@ -1033,7 +1071,7 @@ $('#list').onclick=e=>{const b=e.target.closest('[data-i]');if(!b)return;const x
 
 function nav(d){const vis=events.filter(matchF),i=vis.indexOf(ev),n=vis[i+d];if(n){pause();select(n)}}
 addEventListener('keydown',e=>{
-  if(!ev||document.querySelector('dialog[open]')||e.target.matches('select,input')||e.metaKey||e.ctrlKey)return;const k=e.key;
+  if(!ev||busy||document.querySelector('dialog[open]')||e.target.matches('select,input')||e.metaKey||e.ctrlKey)return;const k=e.key;
   if(k===' '&&e.target.tagName==='BUTTON')return;
   const act={' ':()=>playing?pause():play(),k:()=>playing?pause():play(),ArrowRight:()=>seek(cur()+5),ArrowLeft:()=>seek(cur()-5),',':()=>step(-1/30),'.':()=>step(1/30),ArrowUp:()=>nav(-1),ArrowDown:()=>nav(1),s:()=>snapshot(),i:()=>setTrim(false),o:()=>setTrim(true),b:()=>setBright((+$('#bright').value+1)%4)}[k];
   if(act){e.preventDefault();act()}
@@ -1041,7 +1079,7 @@ addEventListener('keydown',e=>{
 
 const fDir=$('#fDir'),fFiles=$('#fFiles');
 document.querySelectorAll('[data-open]').forEach(b=>b.onclick=()=>{if(b.dataset.open==='dir'&&FSA)openFSA();else(b.dataset.open==='dir'?fDir:fFiles).click()});
-const fromInput=inp=>{srcDel=inp===fDir;rootH=null;const l=[...inp.files].map(f=>({path:f.webkitRelativePath||f.name,file:f}));inp.value='';$('#status').textContent='Reading…';ingest(l)};
+const fromInput=inp=>{if(!canOpen()){inp.value='';return}srcDel=inp===fDir;rootH=null;const l=[...inp.files].map(f=>({path:f.webkitRelativePath||f.name,file:f}));inp.value='';$('#status').textContent='Reading…';ingest(l)};
 fDir.onchange=()=>fromInput(fDir);fFiles.onchange=()=>fromInput(fFiles);
 
 const want=n=>RX.test(n)||/^(event\.json|thumb\.png)$/i.test(n);
@@ -1053,11 +1091,12 @@ addEventListener('dragover',e=>{e.preventDefault();document.body.classList.add('
 addEventListener('dragleave',e=>{if(!e.relatedTarget)document.body.classList.remove('over')});
 addEventListener('drop',async e=>{
   e.preventDefault();document.body.classList.remove('over');
+  if(!canOpen())return;
   const ents=[...(e.dataTransfer.items||[])].map(i=>i.webkitGetAsEntry?.()).filter(Boolean),files=[...e.dataTransfer.files],out=[];
   $('#status').textContent='Reading…';
   for(const en of ents)await walk(en,'',out);
   if(!out.length)for(const f of files)out.push({path:f.name,file:f});
-  srcDel=false;rootH=null;ingest(out);
+  if(!canOpen())return;srcDel=false;rootH=null;ingest(out);
 });
 setIcon();
 // Installable web app on your own site: offline helper + Install button (Chrome/Edge). Not inside Claude or the Mac app.
