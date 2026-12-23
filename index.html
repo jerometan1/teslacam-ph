@@ -2,7 +2,7 @@
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>TeslaCam PH</title>
 <meta name="author" content="Jerome Tan">
-<meta name="version" content="1.23">
+<meta name="version" content="1.24">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/favicon-32.png" sizes="32x32">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -45,7 +45,7 @@ dialog{background:var(--panel);color:var(--ink);border:1px solid var(--line);bor
 dialog::backdrop{background:#000b}dialog h3{margin:0 0 8px;font-size:20px}dialog p{color:var(--sub);margin:0 0 18px}
 dialog .row{display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap}
 .vrow{display:grid;grid-template-columns:100px minmax(0,1fr);align-items:center;gap:10px;margin-bottom:10px}.vrow label{font-weight:600}
-.vchk{display:flex;gap:10px;align-items:center;margin:6px 0 18px;min-height:44px}.vchk input{width:20px;height:20px}.vnote{font-size:13px;color:var(--mut)}#vProg .sbar{margin:-6px 0 10px}
+.vchk{display:flex;gap:10px;align-items:center;margin:6px 0 18px;min-height:44px}.vchk input{flex:none;width:20px;height:20px}.vnote{font-size:13px;color:var(--mut)}#vProg .sbar{margin:-6px 0 10px}
 .btn[aria-pressed=true]{border-color:var(--ink)}
 .ic{width:44px;padding:0}
 select.btn{padding:0 10px}
@@ -178,7 +178,7 @@ body.sel .ev.on{border-left-color:transparent}
       <li>Export video clips of any camera, or a grid of four or six cameras you choose, trimmed to the exact start and end you set, with an optional drive data bar: gear, speed, turn signals, steering, pedals, Autopilot and g-force</li>
       <li>On iPhone or iPad, use Open folder (iPadOS 18.4 or newer) or Pick clip files</li>
     </ul>
-    <p class="indep">TeslaCam PH v1.23 · Made by <a href="https://github.com/jerometan1" target="_blank" rel="noopener">Jerome Tan</a> · Built with <a href="https://claude.ai" target="_blank" rel="noopener">Claude</a><br>TeslaCam PH is an independent project and is not affiliated with Tesla, Inc.</p>
+    <p class="indep">TeslaCam PH v1.24 · Made by <a href="https://github.com/jerometan1" target="_blank" rel="noopener">Jerome Tan</a> · Built with <a href="https://claude.ai" target="_blank" rel="noopener">Claude</a><br>TeslaCam PH is an independent project and is not affiliated with Tesla, Inc.</p>
   </div>
   <svg viewBox="0 0 400 440" aria-hidden="true">
     <defs>
@@ -280,6 +280,7 @@ body.sel .ev.on{border-left-color:transparent}
   <div id="vProg" hidden><p id="vProgText">Recording…</p><div class="sbar"><i id="vProgBar" style="width:0;background:var(--red)"></i></div><p class="vnote">If you switch away, the recording waits until you come back.</p>
     <div class="row"><button class="btn" id="vStop">Stop</button></div></div></dialog>
 <dialog id="dlg"><h3 id="dlgTitle">Delete this event?</h3><p id="dlgText"></p>
+  <label class="vchk" id="dlgOptRow" hidden><input type="checkbox" id="dlgOpt"> <span id="dlgOptText"></span></label>
   <div class="row"><button class="btn" id="dlgNo">Cancel</button><button class="btn danger" id="dlgYes">Move to Trash</button></div></dialog>
 <input type="file" id="fDir" webkitdirectory multiple hidden>
 <input type="file" id="fFiles" multiple accept=".mp4,video/mp4,.json,.png" hidden>
@@ -492,7 +493,7 @@ async function saveFile(name,blob){
 const canDel=()=>!!ev&&(mode()==='native'||mode()==='fsa');
 const canExp=()=>!!ev&&!!mode();
 const expLabel=()=>({native:'Copy to Mac…',fsa:'Export…',zip:'Download zip'})[mode()]||'Export';
-function ask(title,text,yes){return new Promise(r=>{const d=$('#dlg');$('#dlgTitle').textContent=title;$('#dlgText').textContent=text;$('#dlgYes').textContent=yes;
+function ask(title,text,yes,opt){return new Promise(r=>{const d=$('#dlg');$('#dlgOptRow').hidden=!opt;$('#dlgOpt').checked=true;$('#dlgOptText').textContent=opt||'';$('#dlgTitle').textContent=title;$('#dlgText').textContent=text;$('#dlgYes').textContent=yes;
   const done=v=>{$('#dlgYes').onclick=$('#dlgNo').onclick=d.oncancel=null;try{d.close()}catch{}r(v)};
   $('#dlgYes').onclick=()=>done(true);$('#dlgNo').onclick=()=>done(false);d.oncancel=e=>{e.preventDefault();done(false)};d.showModal()})}
 function delPlan(e){const paths=[];let bytes=0,n=0;for(const s of e.segs)for(const c in s.files){bytes+=s.files[c].size;n++;}
@@ -547,12 +548,12 @@ function dropEvents(gone,cur,hitCur,idx){
 const moveEvents=alone(async list=>{
   if(!canDel()||!list.length)return;const bytes=list.reduce((a,e)=>a+evBytes(e),0);
   const ok=await ask(list.length===1?'Move this event?':`Move ${list.length} events?`,
-    `${fmtSize(bytes)} will be copied to a folder you choose, such as a NAS, keeping Tesla's folder layout. Each file is checked after copying, and only then removed from this drive. Anything that doesn't check out stays on the drive.`,'Choose folder…');
-  if(!ok)return;
+    `${fmtSize(bytes)} will be copied to a folder you choose, such as a NAS, keeping Tesla's folder layout. An original is removed only after its copy is checked. Anything that doesn't check out stays on this drive.`,'Choose folder…','Compare the full contents before deleting (safest, takes longer). Without this, only the file sizes are compared.');
+  if(!ok)return;const verify=$('#dlgOpt').checked;
   const cur=ev,hitCur=list.includes(cur),idx=events.indexOf(cur),prev=$('#status').textContent;let gone=[];
   if(mode()==='native'){
     if(hitCur)releaseVideos();$('#status').textContent=`Moving ${plural(list.length,'event')} (${fmtSize(bytes)})…`;
-    let r;try{r=await NATIVE.postMessage({action:'move',items:list.map(e=>({paths:delPlan(e).paths}))})}catch(err){await ask("Couldn't move",String(err&&err.message||err),'OK');if(hitCur)select(cur);$('#status').textContent=prev;return}
+    let r;try{r=await NATIVE.postMessage({action:'move',verify,items:list.map(e=>({paths:delPlan(e).paths}))})}catch(err){await ask("Couldn't move",String(err&&err.message||err),'OK');if(hitCur)select(cur);$('#status').textContent=prev;return}
     if(!r||r.cancelled){if(hitCur)select(cur);$('#status').textContent=prev;return}
     const moved=new Set(r.moved||[]);gone=list.filter(e=>(delPlan(e).paths).every(p=>moved.has(p)));
     $('#status').textContent=`Moved ${plural(gone.length,'event')} to ${r.dest||'the chosen folder'}`+(gone.length<list.length?` · ${list.length-gone.length} stayed on the drive`:'');
@@ -560,7 +561,7 @@ const moveEvents=alone(async list=>{
     try{if(await rootH.queryPermission({mode:'readwrite'})!=='granted'&&await rootH.requestPermission({mode:'readwrite'})!=='granted'){await ask('Permission needed','Moving removes files from the drive, so the browser needs permission to edit the TeslaCam folder. Nothing was moved.','OK');return}}catch{return}
     let dest;try{dest=await window.showDirectoryPicker({id:'teslacam-export',mode:'readwrite',startIn:'videos'})}catch{return}
     if(await sameSpot(dest)){await ask('Choose another folder','The footage is already in that place, so there is nothing to move. Choose a folder on another drive or your NAS. Nothing was changed.','OK');return}
-    if(hitCur)releaseVideos();const dirs=new Map([['',dest]]);let k=0,exist=0,kept=0;const total=list.reduce((a,e)=>a+expFiles(e).length,0);
+    if(hitCur)releaseVideos();const dirs=new Map([['',dest]]);let k=0,exist=0,kept=0,diff=0;const total=list.reduce((a,e)=>a+expFiles(e).length,0);
     const dirFor=async rel=>{if(dirs.has(rel))return dirs.get(rel);const i=rel.lastIndexOf('/'),parent=await dirFor(i<0?'':rel.slice(0,i));const h=await parent.getDirectoryHandle(rel.slice(i+1),{create:true});dirs.set(rel,h);return h};
     for(const e of list){let good=true;const made=[],files=expFiles(e);
       for(const [rel,f] of files){k++;if(!good)continue;$('#status').textContent=`Moving… ${k} of ${total} files`;
@@ -568,7 +569,7 @@ const moveEvents=alone(async list=>{
           // never write over a file that's already there: it could be the original itself, or someone's only copy
           if(await d.getFileHandle(name).then(()=>true,err=>{if(err.name==='NotFoundError')return false;throw err})){good=false;exist++;continue}
           const fh=await d.getFileHandle(name,{create:true});made.push([d,name]);
-          await f.stream().pipeTo(await fh.createWritable());if((await fh.getFile()).size!==f.size)good=false}catch{good=false}}
+          if(!await copyChecked(f,fh,verify)){good=false;diff++}}catch{good=false}}
       if(!good){for(const [d,name] of made)try{await d.removeEntry(name)}catch{}continue}
       // remove only the files that were copied and checked; the event folder goes only if nothing else is left in it
       const failed=await fsaDelete(files.map(x=>x[0]));
@@ -576,7 +577,7 @@ const moveEvents=alone(async list=>{
     const left=list.length-gone.length-kept;
     $('#status').textContent=[gone.length||!kept?`Moved ${plural(gone.length,'event')} to “${dest.name}”`:'',
       kept?`Copied ${plural(kept,'event')} to “${dest.name}”, but the originals couldn't be removed from this drive`:'',
-      left?`${left} stayed on the drive`+(exist?' (already in that folder)':''):''].filter(Boolean).join(' · ');
+      left?`${left} stayed on the drive`+(exist?' (already in that folder)':diff?" (the copy didn't match the original)":''):''].filter(Boolean).join(' · ');
   }
   dropEvents(gone,cur,hitCur,idx)});
 const stamp=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}_${String(d.getHours()).padStart(2,'0')}-${String(d.getMinutes()).padStart(2,'0')}-${String(d.getSeconds()).padStart(2,'0')}`;
@@ -609,7 +610,11 @@ async function fsaExport(list){
   $('#status').textContent=bad?`Exported, but ${plural(bad,'file')} failed`:`Exported ${plural(list.length,'event')} to “${dest.name}”`}
 // --- Other browsers: one zip (stored, ZIP64) built from the files without loading them into memory ---
 const CRC_T=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0}return t})();
-async function crc32(file,tick){let c=0xFFFFFFFF;const r=file.stream().getReader();for(;;){const {done,value}=await r.read();if(done)break;for(let i=0;i<value.length;i++)c=CRC_T[(c^value[i])&255]^(c>>>8);tick(value.length)}return(c^0xFFFFFFFF)>>>0}
+async function crc32(file,tick){let c=0xFFFFFFFF;const r=file.stream().getReader();for(;;){const {done,value}=await r.read();if(done)break;for(let i=0;i<value.length;i++)c=CRC_T[(c^value[i])&255]^(c>>>8);await tick(value.length,value)}return(c^0xFFFFFFFF)>>>0}
+// Copy a file, then check it: sizes always; with verify, also read the copy back and compare its checksum with the original's
+async function copyChecked(f,fh,verify){const w=await fh.createWritable();let sum;
+  try{sum=await crc32(f,(n,chunk)=>w.write(chunk));await w.close()}catch(err){try{await w.abort()}catch{}throw err}
+  const g=await fh.getFile();return g.size===f.size&&(!verify||await crc32(g,()=>{})===sum)}
 function zipBlob(entries){// entries: [{name,file,crc}]
   const enc=new TextEncoder(),parts=[],cd=[];let off=0;
   const dos=ms=>{const d=new Date(ms);return[((d.getHours()<<11)|(d.getMinutes()<<5)|(d.getSeconds()>>1))&0xFFFF,(((d.getFullYear()-1980)<<9)|((d.getMonth()+1)<<5)|d.getDate())&0xFFFF]};

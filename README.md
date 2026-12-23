@@ -4,7 +4,7 @@ View, manage and export your Tesla dashcam and Sentry footage, right in your bro
 
 **Use it:** https://jerometan1.github.io/teslacam-ph/
 
-Made by [Jerome Tan](https://github.com/jerometan1) · Built with [Claude](https://claude.ai) · **Version 1.23**
+Made by [Jerome Tan](https://github.com/jerometan1) · Built with [Claude](https://claude.ai) · **Version 1.24**
 
 ## Features
 
@@ -18,7 +18,11 @@ Made by [Jerome Tan](https://github.com/jerometan1) · Built with [Claude](https
 - **Manage the drive.** Storage overview, multi-select, Export, Move (copy, verify, then remove, e.g. to a NAS) and Delete. Exports keep Tesla's folder layout.
 - **Light and dark themes**, and it installs as an app.
 
-## What's new in 1.23
+## What's new in 1.24
+
+- **Move compares contents before deleting.** Each copy is read back and compared with the original, and the original is removed only when they match. Before, only the file sizes were compared. This takes longer, so there's a tick box in the Move window to turn it off; it's on every time by default. Export and Copy are as fast as before.
+
+## What was new in 1.23
 
 - **One job at a time.** While footage is being moved, copied or deleted, the rest of the app is switched off, and closing the tab asks first. Before, opening another folder during a move could remove the new copies instead of the originals.
 - **Clearer result** when a drive can't be written to: the app says the footage was copied but the originals couldn't be removed.

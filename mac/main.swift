@@ -25,7 +25,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKUIDelegate, WKNaviga
         webView.navigationDelegate = self
         webView.allowsMagnification = false
         // Name the app to map servers: OpenStreetMap serves apps that identify themselves (pages from a file send no Referer)
-        webView.customUserAgent = "TeslaCamPH/1.23 (Macintosh; macOS app; +https://github.com/jerometan1/teslacam-ph)"
+        webView.customUserAgent = "TeslaCamPH/1.24 (Macintosh; macOS app; +https://github.com/jerometan1/teslacam-ph)"
 
         window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1400, height: 900),
                           styleMask: [.titled, .closable, .miniaturizable, .resizable],
@@ -192,7 +192,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKUIDelegate, WKNaviga
             }
 
         case "move":
-            // Copy each item into the chosen folder (keeping Tesla's layout), verify it, then remove the original.
+            // Copy each item into the chosen folder (keeping Tesla's layout), check it, then remove the original.
+            // verify: also compare the full contents, not only sizes and file counts (on unless the page says otherwise)
+            let verify = (body["verify"] as? Bool) ?? true
             let items = (body["items"] as? [[String: Any]]) ?? []
             let panel = NSOpenPanel()
             panel.canChooseDirectories = true
@@ -227,7 +229,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKUIDelegate, WKNaviga
                                 try fm.copyItem(at: src, to: to)
                                 let a = AppDelegate.measure(src)
                                 let b = AppDelegate.measure(to)
-                                guard a.bytes >= 0, a.bytes == b.bytes, a.files == b.files else { failed.append(rel); continue }
+                                guard a.bytes >= 0, a.bytes == b.bytes, a.files == b.files,
+                                      !verify || AppDelegate.sameContents(src, to) else {
+                                    // `to` is a new name made just above, so this only removes our own bad copy
+                                    try? fm.removeItem(at: to)
+                                    failed.append(rel)
+                                    continue
+                                }
                                 try fm.removeItem(at: src)
                                 moved.append(rel)
                             } catch {
@@ -279,6 +287,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKUIDelegate, WKNaviga
             }
         }
         return (bytes, files)
+    }
+
+    /// True only when every file in `copy` has exactly the same contents as in `original`.
+    static func sameContents(_ original: URL, _ copy: URL) -> Bool {
+        func sameFile(_ x: URL, _ y: URL) -> Bool {
+            return autoreleasepool { () -> Bool in
+                guard let a = try? Data(contentsOf: x, options: .uncached),
+                      let b = try? Data(contentsOf: y, options: .uncached) else { return false }
+                return a == b
+            }
+        }
+        var isDir: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: original.path, isDirectory: &isDir) else { return false }
+        if !isDir.boolValue { return sameFile(original, copy) }
+        guard let names = try? FileManager.default.contentsOfDirectory(atPath: original.path) else { return false }
+        for name in names {
+            if name.hasPrefix("._") || name == ".DS_Store" { continue }
+            if !sameContents(original.appendingPathComponent(name), copy.appendingPathComponent(name)) { return false }
+        }
+        return true
     }
 
     /// Adds " 2", " 3"… so a copy never overwrites an existing file or folder.
